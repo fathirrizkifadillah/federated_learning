@@ -135,21 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await pullAndDecryptAccountProfile({ id: loggedUser.id, email: loggedUser.email }, tokenStr);
 
       return { success: true };
-    } catch (err: any) {
-      // If server is offline, support instant demo credentials
-      if (email === 'fathir@fedsocial.local' && passwordPlain === 'password123') {
-        const demoUser: AuthUser = {
-          id: 'demo-fathir-001',
-          email: 'fathir@fedsocial.local',
-          username: 'fathir',
-          displayName: 'Fathir Rizki',
-        };
-        setUser(demoUser);
-        setToken('demo-token-fedsocial');
-        localStorage.setItem('fedsocial_token', 'demo-token-fedsocial');
-        localStorage.setItem('fedsocial_user', JSON.stringify(demoUser));
-        return { success: true };
-      }
+    } catch {
       return { success: false, error: 'Gagal terhubung ke server autentikasi.' };
     }
   };

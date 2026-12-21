@@ -54,7 +54,7 @@ export async function fetchGlobalFLModel(forceRefresh = false): Promise<GlobalFL
 
   try {
     const controller = new AbortController();
-    const t = setTimeout(() => controller.abort(), 4000);
+    const t = setTimeout(() => controller.abort(), 10000);
     const res = await fetch(`${API_BASE_URL}/fl/global-model`, {
       signal: controller.signal,
       cache: 'no-store',

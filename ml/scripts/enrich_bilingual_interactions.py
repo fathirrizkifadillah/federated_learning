@@ -21,7 +21,7 @@ DATA_DIR = os.path.join(REPO_ROOT, "ml", "data", "processed")
 DB_URL = os.environ.get(
     "DATABASE_URL",
     "postgresql://fedsocial:fedsocial_secret@localhost:5432/fedsocial_db",
-).split("?")[0]
+)
 
 SEED = 42
 rng = np.random.default_rng(SEED)

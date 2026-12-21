@@ -13,7 +13,7 @@ import psycopg2
 DB_URL = os.environ.get(
     "DATABASE_URL",
     "postgresql://fedsocial:fedsocial_secret@localhost:5432/fedsocial_db",
-).split("?")[0]
+)
 
 FLAGSHIP_ARTICLES = [
     # --- AI (ID) ---

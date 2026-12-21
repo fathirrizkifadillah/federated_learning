@@ -39,6 +39,20 @@ app.use('/api/v1/events', (req: Request, res: Response) => {
   });
 });
 
+// Root metadata endpoint
+app.get('/', (req: Request, res: Response) => {
+  res.status(200).json({
+    service: 'ynews-api',
+    status: 'HEALTHY',
+    version: '2.0.0',
+    endpoints: {
+      health: '/health',
+      posts: '/api/v1/posts',
+      federated: '/api/v1/fl/global-model',
+    },
+  });
+});
+
 // Health check
 app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({

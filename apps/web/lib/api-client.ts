@@ -27,7 +27,7 @@ export async function fetchFeedPosts(
     }
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4500);
+    const timeout = setTimeout(() => controller.abort(), 10000);
 
     const res = await fetch(`${API_BASE_URL}/posts?${params.toString()}`, {
       signal: controller.signal,
@@ -76,7 +76,7 @@ export async function fetchFeedPosts(
 export async function fetchPostBySlug(slug: string): Promise<Article | null> {
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4500);
+    const timeout = setTimeout(() => controller.abort(), 10000);
 
     const res = await fetch(`${API_BASE_URL}/posts/${slug}`, {
       signal: controller.signal,
@@ -98,7 +98,7 @@ export async function fetchPostBySlug(slug: string): Promise<Article | null> {
 export async function fetchPublicCandidates(limit = 100, lang?: string): Promise<Article[]> {
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4500);
+    const timeout = setTimeout(() => controller.abort(), 10000);
 
     const params = new URLSearchParams({ limit: String(limit) });
     if (lang && lang !== 'all') {
@@ -128,7 +128,7 @@ export async function fetchPublicCandidates(limit = 100, lang?: string): Promise
 export async function fetchCategories(): Promise<Category[]> {
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1500);
+    const timeout = setTimeout(() => controller.abort(), 8000);
 
     const res = await fetch(`${API_BASE_URL}/categories`, {
       signal: controller.signal,
