@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as zlib from 'zlib';
+import { TOPICS, TOPIC_SLUGS } from '../src/config/topics';
 
 const prisma = new PrismaClient();
 
@@ -13,6 +14,7 @@ interface RealCorpusArticle {
   excerpt: string;
   body: string;
   categoryId: string;
+  authorName?: string;
   language: 'id' | 'en';
   wordCount: number;
   estimatedReadMin: number;
@@ -21,14 +23,15 @@ interface RealCorpusArticle {
   publishedAt: string;
 }
 
-function buildInitialBilingualWeights() {
+function buildInitial8TopicBilingualWeights() {
   const latentDim = 16;
+  const numCats = TOPIC_SLUGS.length; // 8
   const categoryWeights: number[][] = [];
-  for (let c = 0; c < 3; c++) {
+  for (let c = 0; c < numCats; c++) {
     const row: number[] = [];
     for (let d = 0; d < latentDim; d++) {
-      const inBand = Math.floor(d / 5) === c ? 0.35 : 0.04;
-      const harmonic = Math.sin((c + 1) * (d + 1) * 0.7) * 0.08;
+      const inBand = Math.floor(d / 2) === c ? 0.34 : 0.04;
+      const harmonic = Math.sin((c + 1) * (d + 1) * 0.7) * 0.07;
       row.push(Number((inBand + harmonic).toFixed(5)));
     }
     categoryWeights.push(row);
@@ -46,37 +49,64 @@ function buildInitialBilingualWeights() {
   }
 
   return {
-    categories: ['ai', 'sports', 'history'],
+    categories: [...TOPIC_SLUGS],
     languages: ['id', 'en'],
     latentDim,
     categoryWeights,
-    categoryBias: [0.0, 0.0, 0.0],
+    categoryBias: Array(numCats).fill(0.0),
     languageWeights,
     languageBias: [0.0, 0.0],
   };
 }
 
 async function ensureGlobalModelAndReviewerAccount() {
-  // 1. Ensure initial bilingual global FL model exists (never overwrites trained weights)
   const existingModel = await prisma.federatedGlobalModel.findUnique({
     where: { id: 'global-active' },
   });
+
   if (!existingModel) {
     await prisma.federatedGlobalModel.create({
       data: {
         id: 'global-active',
         roundNumber: 1,
-        strategy: 'MaskedFedProx-Bilingual',
+        strategy: 'MaskedFedProx-8Topic-Bilingual',
         proximalMu: 0.01,
-        weightsJson: JSON.stringify(buildInitialBilingualWeights()),
+        weightsJson: JSON.stringify(buildInitial8TopicBilingualWeights()),
         totalUpdates: 0,
         lastGlobalLoss: 0.4611,
       },
     });
-    console.log('Initialized Bilingual FederatedGlobalModel (MaskedFedProx-Bilingual).');
+    console.log('Initialized 8-Topic Bilingual FederatedGlobalModel.');
+  } else {
+    // Seamlessly upgrade 3-topic weights -> 8-topic weights while keeping existing learned rows 0..2
+    const parsed = JSON.parse(existingModel.weightsJson || '{}');
+    if (!Array.isArray(parsed.categoryWeights) || parsed.categoryWeights.length < TOPIC_SLUGS.length) {
+      const fresh = buildInitial8TopicBilingualWeights();
+      const mergedWeights = fresh.categoryWeights.map((row, idx) =>
+        Array.isArray(parsed.categoryWeights?.[idx]) && parsed.categoryWeights[idx].length === 16
+          ? parsed.categoryWeights[idx]
+          : row
+      );
+      const mergedBias = fresh.categoryBias.map((b, idx) =>
+        typeof parsed.categoryBias?.[idx] === 'number' ? parsed.categoryBias[idx] : b
+      );
+      await prisma.federatedGlobalModel.update({
+        where: { id: 'global-active' },
+        data: {
+          strategy: 'MaskedFedProx-8Topic-Bilingual',
+          weightsJson: JSON.stringify({
+            ...fresh,
+            categoryWeights: mergedWeights,
+            categoryBias: mergedBias,
+            languageWeights: parsed.languageWeights || fresh.languageWeights,
+            languageBias: parsed.languageBias || fresh.languageBias,
+          }),
+        },
+      });
+      console.log('Upgraded existing FederatedGlobalModel from 3 -> 8 topics (preserving prior learned rows).');
+    }
   }
 
-  // 2. Ensure portfolio reviewer demo account exists (idempotent; never modifies existing accounts)
   const reviewerEmail = 'reviewer@ynews.demo';
   const existingReviewer = await prisma.user.findUnique({
     where: { email: reviewerEmail },
@@ -87,11 +117,12 @@ async function ensureGlobalModelAndReviewerAccount() {
       data: {
         email: reviewerEmail,
         username: 'reviewer',
+        role: 'USER',
         passwordHash,
         profile: {
           create: {
             displayName: 'Portfolio Reviewer',
-            bio: 'Demo account for evaluating Y News on-device Federated Learning & E2EE sync.',
+            bio: 'Demo account for evaluating Y News on-device Federated Learning, publishing & E2EE sync.',
             onboardingCompleted: true,
           },
         },
@@ -102,79 +133,45 @@ async function ensureGlobalModelAndReviewerAccount() {
 }
 
 async function main() {
-  console.log('--- Seeding Y News Real Bilingual Long-Form Editorial Catalog ---');
+  console.log('--- Seeding Y News 8-Topic Bilingual Platform ---');
 
-  // 1. Ensure Categories
-  const categories = [
-    {
-      id: 'cat-ai-001',
-      slug: 'ai',
-      name: 'Artificial Intelligence',
-      description: 'Machine learning, neural networks, ethics & compute',
-    },
-    {
-      id: 'cat-sports-002',
-      slug: 'sports',
-      name: 'Sports',
-      description: 'Tactics, analytics, football, basketball & athletics',
-    },
-    {
-      id: 'cat-history-003',
-      slug: 'history',
-      name: 'World History',
-      description: 'Civilizations, conflicts, economics & historical analysis',
-    },
-  ];
-
-  for (const cat of categories) {
+  // 1. Upsert all 8 canonical editorial categories
+  for (const cat of TOPICS) {
     await prisma.category.upsert({
       where: { slug: cat.slug },
       update: { name: cat.name, description: cat.description },
-      create: cat,
+      create: {
+        id: cat.id,
+        slug: cat.slug,
+        name: cat.name,
+        description: cat.description,
+      },
     });
   }
+  console.log(`Ensured all ${TOPICS.length} editorial categories.`);
 
-  // 2. Ensure global FL model + reviewer demo account
+  // 2. Ensure 8-topic global FL model + reviewer demo account
   await ensureGlobalModelAndReviewerAccount();
 
-  // 3. Load the verified real gzipped corpus (zero duplicates, 50:50 ID/EN, 100% real sources)
+  // 3. Load base verified gzipped corpus (non-destructive: NEVER deletes LIVE_NEWS_RSS or COMMUNITY_AUTHORED!)
   const corpusGzPath = path.resolve(__dirname, './real-articles-corpus.json.gz');
   if (!fs.existsSync(corpusGzPath)) {
-    throw new Error(`Real corpus file not found at ${corpusGzPath}`);
-  }
-
-  const rawJson = zlib.gunzipSync(fs.readFileSync(corpusGzPath)).toString('utf-8');
-  const articles: RealCorpusArticle[] = JSON.parse(rawJson);
-  const expectedIdCount = articles.filter((a) => a.language === 'id').length;
-  const expectedEnCount = articles.filter((a) => a.language === 'en').length;
-
-  // 4. Fast-path check for repeat CI/CD deploys
-  const [syntheticCount, grouped] = await Promise.all([
-    prisma.post.count({ where: { sourceType: SourceType.SYNTHETIC_GENERATED } }),
-    prisma.post.groupBy({ by: ['language'], _count: { id: true } }),
-  ]);
-  const curId = grouped.find((g) => g.language === 'id')?._count.id || 0;
-  const curEn = grouped.find((g) => g.language === 'en')?._count.id || 0;
-
-  if (syntheticCount === 0 && curId === expectedIdCount && curEn === expectedEnCount) {
-    console.log(
-      `Catalog already synced with real verified corpus (${curId} ID + ${curEn} EN = ${curId + curEn}). Fast-path complete!`
-    );
+    console.log('No local real-articles-corpus.json.gz found; skipping base corpus bulk insert.');
     return;
   }
 
-  // 5. Purge legacy synthetic/duplicate posts ONLY (never touches User, UserProfile E2EE, Session, or FederatedGlobalModel)
-  const validIds = articles.map((a) => a.id);
-  const deleted = await prisma.post.deleteMany({
-    where: {
-      id: { notIn: validIds },
-    },
+  const existingRealCount = await prisma.post.count({
+    where: { sourceType: { in: [SourceType.EDITORIAL_ORIGINAL, SourceType.EXTERNAL_BENCHMARK] } },
   });
-  if (deleted.count > 0) {
-    console.log(`Removed ${deleted.count} legacy synthetic/duplicate posts.`);
+
+  const rawJson = zlib.gunzipSync(fs.readFileSync(corpusGzPath)).toString('utf-8');
+  const articles: RealCorpusArticle[] = JSON.parse(rawJson);
+
+  if (existingRealCount >= articles.length) {
+    console.log(`Catalog already holds ${existingRealCount} verified editorial/knowledge posts. Fast-path complete!`);
+    return;
   }
 
-  // 6. Bulk-insert all verified real long-form articles in fast chunks of 400
   const CHUNK = 400;
   for (let i = 0; i < articles.length; i += CHUNK) {
     const batch = articles.slice(i, i + CHUNK).map((art) => ({
@@ -184,6 +181,15 @@ async function main() {
       body: art.body,
       excerpt: art.excerpt,
       categoryId: art.categoryId,
+      authorName:
+        art.authorName ||
+        (art.sourceType === 'EDITORIAL_ORIGINAL'
+          ? art.language === 'id'
+            ? 'Redaksi Y News'
+            : 'Y News Editorial'
+          : art.language === 'id'
+          ? 'Wikipedia Indonesia (CC BY-SA 4.0)'
+          : 'Wikipedia (CC BY-SA 4.0)'),
       wordCount: art.wordCount,
       estimatedReadMin: art.estimatedReadMin,
       language: art.language,
@@ -197,18 +203,8 @@ async function main() {
     await prisma.post.createMany({ data: batch, skipDuplicates: true });
   }
 
-  const finalGrouped = await prisma.post.groupBy({
-    by: ['language', 'categoryId'],
-    _count: { id: true },
-  });
-  const finalId = finalGrouped.filter((g) => g.language === 'id').reduce((s, g) => s + g._count.id, 0);
-  const finalEn = finalGrouped.filter((g) => g.language === 'en').reduce((s, g) => s + g._count.id, 0);
-
-  console.log('--- Y News Real Verified Catalog Seed Complete ---');
-  console.log(`Indonesian (id): ${finalId}`);
-  console.log(`English    (en): ${finalEn}`);
-  console.log(`Grand Total    : ${finalId + finalEn} (0 synthetic, 100% real sources)`);
-  console.log('Breakdown:', finalGrouped.map((g) => `${g.language}:${g.categoryId}=${g._count.id}`).join(', '));
+  const totalPosts = await prisma.post.count();
+  console.log(`--- Y News Seed Complete: ${totalPosts} total articles in PostgreSQL ---`);
 }
 
 main()

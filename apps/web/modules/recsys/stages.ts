@@ -1,14 +1,12 @@
 import { Article } from '@fedsocial/shared-types';
-import { normalizeCategorySlug } from '@/lib/categories';
+import {
+  CATEGORY_INDEX,
+  hydrateTopicWeights,
+  normalizeCategorySlug,
+} from '@/lib/categories';
 import { createInitialUserEmbedding, getEdgeDB, getLocalProfile } from '@/lib/indexed-db';
 import { fetchGlobalFLModel, maybeRunBrowserFLRound } from '@/modules/federated';
 import { HydratedCandidate, PipelineContext, RankedArticle, ScoredCandidate } from './types';
-
-const CAT_INDEX: Record<'ai' | 'sports' | 'history', 0 | 1 | 2> = {
-  ai: 0,
-  sports: 1,
-  history: 2,
-};
 
 function sigmoid(x: number): number {
   const c = Math.max(-20, Math.min(20, x));
@@ -105,11 +103,7 @@ export function scoreCandidates(
   candidates: HydratedCandidate[],
   ctx: PipelineContext
 ): ScoredCandidate[] {
-  const topicWeights = ctx.localProfile?.topicWeights || {
-    ai: 0.3333,
-    sports: 0.3333,
-    history: 0.3334,
-  };
+  const topicWeights = hydrateTopicWeights(ctx.localProfile?.topicWeights);
   const languageWeights = ctx.localProfile?.languageWeights || {
     id: 0.5,
     en: 0.5,
@@ -117,14 +111,14 @@ export function scoreCandidates(
   const userEmb = ctx.localProfile?.userEmbedding || createInitialUserEmbedding();
   const globalW = ctx.globalWeights;
 
-  // Tunable multi-action weights (bilingual + topic + FL latent + freshness)
+  // Tunable multi-action weights (bilingual + 8-topic + FL latent + freshness)
   const W_FL_NEURAL = 0.35;
   const W_TOPIC_AFFINITY = 0.30;
   const W_LANGUAGE_AFFINITY = 0.20;
   const W_FRESHNESS = 0.15;
 
   return candidates.map((item) => {
-    const catIdx = CAT_INDEX[item.categorySlug];
+    const catIdx = CATEGORY_INDEX[item.categorySlug];
     const langKey: 'id' | 'en' = item.language === 'id' ? 'id' : 'en';
     const langIdx = langKey === 'id' ? 0 : 1;
 
@@ -139,7 +133,9 @@ export function scoreCandidates(
       flLatentScore = sigmoid(rawDot);
     }
 
-    const topicAffinityScore = topicWeights[item.categorySlug] ?? 0.33;
+    // Scale 8-topic probability gently so strong affinity (~0.35-0.60) clearly rises in [0, 1]
+    const rawTopicW = topicWeights[item.categorySlug] ?? 0.125;
+    const topicAffinityScore = Math.min(1.0, rawTopicW * 2.4);
     const languageAffinityScore = languageWeights[langKey] ?? 0.5;
     const freshnessScore = Math.exp(-0.04 * item.publishedAgeDays);
     const readFatigue = item.alreadyRead ? 0.25 : 1.0;
@@ -175,10 +171,10 @@ export function selectWithDiversity(
 
   const topicWeights = ctx?.localProfile?.topicWeights;
   const languageWeights = ctx?.localProfile?.languageWeights;
-  const maxTopicPref = topicWeights ? Math.max(...Object.values(topicWeights)) : 0.34;
+  const maxTopicPref = topicWeights ? Math.max(...Object.values(topicWeights)) : 0.125;
   const maxLangPref = languageWeights ? Math.max(languageWeights.id ?? 0.5, languageWeights.en ?? 0.5) : 0.5;
 
-  const sameCatPenalty = maxTopicPref > 0.6 ? 0.86 : 0.72;
+  const sameCatPenalty = maxTopicPref > 0.35 ? 0.88 : 0.72;
   const sameLangPenalty = maxLangPref > 0.65 ? 0.95 : 0.85;
 
   while (remaining.length > 0) {

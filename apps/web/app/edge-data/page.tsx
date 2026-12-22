@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { LocalEvent } from '@fedsocial/shared-types';
 import { getUserLocalEvents, getLocalProfile, clearLocalEdgeData, LocalUserProfile } from '@/lib/indexed-db';
+import { CATEGORY_LIST, hydrateTopicWeights } from '@/lib/categories';
 import { useLanguage } from '@/lib/language-context';
 import { useAuth } from '@/lib/auth-context';
 
@@ -118,21 +119,29 @@ export default function EdgeDataPage() {
 
         {profile ? (
           <div className="space-y-5">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-mono">
-              {Object.entries(profile.topicWeights).map(([category, weight]) => (
-                <div key={category} className="border border-[#E8E5DF] bg-[#FAF8F5] p-4 rounded">
-                  <div className="uppercase font-bold text-charcoal-700 mb-1">{category}</div>
-                  <div className="text-2xl font-bold text-charcoal-900 mb-2">
-                    {(weight * 100).toFixed(1)}%
-                  </div>
-                  <div className="w-full bg-[#EAE7E2] h-2 rounded-full overflow-hidden">
-                    <div
-                      className="bg-charcoal-900 h-full rounded-full transition-all duration-300"
-                      style={{ width: `${Math.min(100, weight * 100)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+              {(() => {
+                const weights = hydrateTopicWeights(profile.topicWeights);
+                return CATEGORY_LIST.map((cat) => {
+                  const weight = weights[cat.slug] ?? 0.125;
+                  return (
+                    <div key={cat.slug} className="border border-[#E8E5DF] bg-[#FAF8F5] p-3.5 rounded">
+                      <div className="font-sans font-bold text-charcoal-700 text-[11px] truncate mb-1">
+                        {lang === 'id' ? cat.shortId : cat.shortEn}
+                      </div>
+                      <div className="text-xl font-bold text-charcoal-900 mb-2">
+                        {(weight * 100).toFixed(1)}%
+                      </div>
+                      <div className="w-full bg-[#EAE7E2] h-1.5 rounded-full overflow-hidden">
+                        <div
+                          className="bg-charcoal-900 h-full rounded-full transition-all duration-300"
+                          style={{ width: `${Math.min(100, weight * 100)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
             </div>
 
             {/* Bilingual Language Affinity */}

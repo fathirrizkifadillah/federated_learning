@@ -3,9 +3,10 @@
 import { useState, useRef, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { Settings, User, LogOut } from 'lucide-react';
+import { Settings, User, LogOut, PenSquare } from 'lucide-react';
 import { useLanguage } from '@/lib/language-context';
 import { useAuth } from '@/lib/auth-context';
+import { CATEGORY_LIST } from '@/lib/categories';
 import { BrandLogo } from '@/components/BrandLogo';
 
 function HeaderContent() {
@@ -32,40 +33,38 @@ function HeaderContent() {
 
   const navItems = [
     { label: t('nav_all'), href: '/', active: activeCategory === 'all' },
-    { label: t('nav_ai'), href: '/?category=ai', active: activeCategory === 'ai' },
-    { label: t('nav_sports'), href: '/?category=sports', active: activeCategory === 'sports' },
-    { label: t('nav_history'), href: '/?category=history', active: activeCategory === 'history' },
+    ...CATEGORY_LIST.map((cat) => ({
+      label: lang === 'id' ? cat.shortId : cat.shortEn,
+      href: `/?category=${cat.slug}`,
+      active: activeCategory === cat.slug,
+    })),
   ];
 
   return (
     <header className="border-b border-[#E8E5DF] bg-[#FDFCFB]/95 sticky top-0 z-40 backdrop-blur-md">
       <div className="max-w-6xl mx-auto px-3 sm:px-6">
+        {/* Top Masthead Bar */}
         <div className="flex items-center justify-between h-14 sm:h-16 gap-2">
-          {/* Logo + Desktop Nav */}
-          <div className="flex items-center space-x-5 min-w-0">
-            <Link href="/" className="group flex items-center shrink-0" aria-label="Y News Home">
-              <BrandLogo size="md" />
-            </Link>
-
-            <nav className="hidden md:flex items-center space-x-1 pl-4 border-l border-[#E8E5DF]">
-              {navItems.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`px-3 py-1.5 text-xs rounded transition-colors ${
-                    item.active
-                      ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
-                      : 'text-charcoal-600 font-medium hover:text-charcoal-900 hover:bg-[#EAE6DE]'
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
-          </div>
+          <Link href="/" className="group flex items-center shrink-0" aria-label="Y News Home">
+            <BrandLogo size="md" />
+          </Link>
 
           {/* Right Action Bar */}
-          <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
+          <div className="flex items-center space-x-2 sm:space-x-2.5 shrink-0">
+            {/* Write Article Button */}
+            <Link
+              href={user ? '/write' : '/login?redirect=/write'}
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded text-xs font-semibold transition-colors min-h-[34px] ${
+                pathname === '/write'
+                  ? 'bg-accent text-white shadow-sm'
+                  : 'border border-[#DED9D2] bg-white text-charcoal-800 hover:border-charcoal-900 hover:bg-[#F5F3EF]'
+              }`}
+              title={t('btn_write')}
+            >
+              <PenSquare className="w-3.5 h-3.5 stroke-[2]" />
+              <span className="hidden sm:inline">{t('btn_write')}</span>
+            </Link>
+
             {/* Language Switcher */}
             <div className="flex items-center border border-[#DED9D2] rounded bg-white p-0.5 text-xs font-mono">
               <button
@@ -96,7 +95,7 @@ function HeaderContent() {
             <div className="relative" ref={settingsRef}>
               <button
                 onClick={() => setSettingsOpen(!settingsOpen)}
-                className={`flex items-center justify-center space-x-1.5 px-2.5 sm:px-3 py-1.5 border rounded text-xs font-medium transition-colors min-h-[32px] ${
+                className={`flex items-center justify-center space-x-1.5 px-2.5 sm:px-3 py-1.5 border rounded text-xs font-medium transition-colors min-h-[34px] ${
                   settingsOpen
                     ? 'border-charcoal-900 bg-charcoal-900 text-white'
                     : 'border-[#DED9D2] bg-white text-charcoal-700 hover:border-charcoal-500 hover:bg-[#F5F3EF]'
@@ -105,7 +104,7 @@ function HeaderContent() {
                 title={t('btn_settings')}
               >
                 <Settings className="w-3.5 h-3.5 stroke-[2]" />
-                <span className="hidden sm:inline">{t('btn_settings')}</span>
+                <span className="hidden md:inline">{t('btn_settings')}</span>
               </button>
 
               {settingsOpen && (
@@ -126,7 +125,7 @@ function HeaderContent() {
                         }`}
                       >
                         <User className="w-3.5 h-3.5 text-charcoal-600" />
-                        <span>{lang === 'id' ? 'Profil & Pengaturan Akun' : 'Profile & Account'}</span>
+                        <span>{lang === 'id' ? 'Profil & Artikel Saya' : 'Profile & My Articles'}</span>
                       </Link>
                     )}
 
@@ -202,7 +201,7 @@ function HeaderContent() {
             ) : (
               <Link
                 href="/login"
-                className={`text-xs font-semibold px-3 sm:px-3.5 py-1.5 rounded transition-colors min-h-[32px] flex items-center ${
+                className={`text-xs font-semibold px-3 sm:px-3.5 py-1.5 rounded transition-colors min-h-[34px] flex items-center ${
                   pathname === '/login'
                     ? 'bg-accent text-white font-bold'
                     : 'text-white bg-charcoal-900 hover:bg-accent'
@@ -214,8 +213,11 @@ function HeaderContent() {
           </div>
         </div>
 
-        {/* Mobile Sub-Navigation */}
-        <nav className="flex md:hidden items-center space-x-1.5 py-2 overflow-x-auto text-xs font-medium border-t border-[#F0ECE6] -mx-3 px-3">
+        {/* 8-Topic Editorial Ribbon (Desktop & Mobile) */}
+        <nav
+          aria-label="Editorial Topics"
+          className="flex items-center space-x-1 sm:space-x-1.5 py-2 overflow-x-auto text-xs font-medium border-t border-[#F0ECE6] -mx-3 px-3 sm:mx-0 sm:px-0"
+        >
           {navItems.map((item) => (
             <Link
               key={item.href}
@@ -223,24 +225,12 @@ function HeaderContent() {
               className={`px-3 py-1.5 rounded whitespace-nowrap transition-colors min-h-[34px] flex items-center shrink-0 ${
                 item.active
                   ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
-                  : 'text-charcoal-600 hover:bg-[#F2EFE9]'
+                  : 'text-charcoal-600 hover:text-charcoal-900 hover:bg-[#EAE6DE]'
               }`}
             >
               {item.label}
             </Link>
           ))}
-          {user && (
-            <Link
-              href="/profile"
-              className={`px-3 py-1.5 rounded whitespace-nowrap transition-colors min-h-[34px] flex items-center shrink-0 ${
-                pathname === '/profile'
-                  ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
-                  : 'text-charcoal-600 hover:bg-[#F2EFE9]'
-              }`}
-            >
-              {lang === 'id' ? 'Profil' : 'Profile'}
-            </Link>
-          )}
         </nav>
       </div>
     </header>

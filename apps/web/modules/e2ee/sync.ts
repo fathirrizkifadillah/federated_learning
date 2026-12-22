@@ -1,4 +1,5 @@
 import { Article } from '@fedsocial/shared-types';
+import { hydrateTopicWeights } from '@/lib/categories';
 import {
   LocalUserProfile,
   createInitialUserEmbedding,
@@ -171,7 +172,7 @@ export async function pullAndDecryptAccountProfile(
     if (!existing || decrypted.updatedAt >= existing.lastUpdated) {
       const merged: LocalUserProfile = {
         userId: user.id,
-        topicWeights: decrypted.topicWeights || { ai: 0.3333, sports: 0.3333, history: 0.3334 },
+        topicWeights: hydrateTopicWeights(decrypted.topicWeights),
         languageWeights: decrypted.languageWeights || existing?.languageWeights || { id: 0.5, en: 0.5 },
         userEmbedding: decrypted.userEmbedding || createInitialUserEmbedding(),
         localRoundCount: Math.max(decrypted.localRoundCount || 0, existing?.localRoundCount || 0),

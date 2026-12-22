@@ -1,6 +1,10 @@
 import { openDB, DBSchema, IDBPDatabase } from 'idb';
 import { LocalEvent } from '@fedsocial/shared-types';
-import { normalizeCategorySlug } from './categories';
+import {
+  createUniformTopicWeights,
+  hydrateTopicWeights,
+  normalizeCategorySlug,
+} from './categories';
 
 export const USER_EMBEDDING_DIM = 16;
 
@@ -137,7 +141,7 @@ async function updateLocalProfileOnline(event: LocalEvent): Promise<void> {
   const userId = event.userId || event.local_user_key || 'local-user-guest';
   const existingProfile: LocalUserProfile = (await db.get('local_profile', userId)) || {
     userId,
-    topicWeights: { ai: 0.3333, sports: 0.3333, history: 0.3334 },
+    topicWeights: createUniformTopicWeights(),
     languageWeights: { id: 0.5, en: 0.5 },
     userEmbedding: createInitialUserEmbedding(),
     localRoundCount: 0,
@@ -147,6 +151,7 @@ async function updateLocalProfileOnline(event: LocalEvent): Promise<void> {
     totalInteractions: 0,
   };
 
+  existingProfile.topicWeights = hydrateTopicWeights(existingProfile.topicWeights);
   if (!existingProfile.languageWeights) {
     existingProfile.languageWeights = { id: 0.5, en: 0.5 };
   }

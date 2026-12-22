@@ -2,7 +2,7 @@
 
 import { Suspense, useState, useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 import { Article } from '@fedsocial/shared-types';
 import { fetchFeedPosts } from '@/lib/api-client';
 import { runFeedRecSysPipeline, RankedArticle } from '@/modules/recsys';
@@ -36,8 +36,10 @@ function FeedContent() {
 
   const { lang, t } = useLanguage();
   const { user, token } = useAuth();
-  const [activeTab, setActiveTab] = useState<'for-you' | 'latest'>('for-you');
+  const [activeTab, setActiveTab] = useState<'for-you' | 'latest' | 'news' | 'community'>('for-you');
   const [langFilter, setLangFilter] = useState<string>('all');
+  const [searchInput, setSearchInput] = useState<string>('');
+  const [appliedQuery, setAppliedQuery] = useState<string>('');
   const [articles, setArticles] = useState<(Article | RankedArticle)[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
@@ -45,10 +47,9 @@ function FeedContent() {
   const [totalPages, setTotalPages] = useState<number>(1);
   const [totalCount, setTotalCount] = useState<number>(0);
 
-  // Reset to page 1 on category, tab, or language filter change
   useEffect(() => {
     setCurrentPage(1);
-  }, [categoryParam, activeTab, langFilter]);
+  }, [categoryParam, activeTab, langFilter, appliedQuery]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -57,12 +58,20 @@ function FeedContent() {
       setLoading(true);
       const targetLang = langFilter === 'all' ? undefined : langFilter;
       const cat = categoryParam === 'all' ? undefined : categoryParam;
+      const sourceFilter =
+        activeTab === 'news' ? 'news' : activeTab === 'community' ? 'community' : undefined;
 
-      // Always fetch paginated slice from the full catalog so every single article is reachable
-      const res = await fetchFeedPosts(cat, currentPage, PAGE_SIZE, targetLang);
+      const res = await fetchFeedPosts(
+        cat,
+        currentPage,
+        PAGE_SIZE,
+        targetLang,
+        sourceFilter,
+        appliedQuery || undefined
+      );
       if (isCancelled) return;
 
-      if (activeTab === 'for-you' && res.posts.length > 0) {
+      if (activeTab === 'for-you' && !appliedQuery && res.posts.length > 0) {
         try {
           const ranked = await runFeedRecSysPipeline({
             candidates: res.posts,
@@ -93,7 +102,17 @@ function FeedContent() {
     return () => {
       isCancelled = true;
     };
-  }, [activeTab, categoryParam, langFilter, currentPage, user, token]);
+  }, [activeTab, categoryParam, langFilter, appliedQuery, currentPage, user, token]);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAppliedQuery(searchInput.trim());
+  };
+
+  const clearSearch = () => {
+    setSearchInput('');
+    setAppliedQuery('');
+  };
 
   const goToPage = (page: number) => {
     setCurrentPage(page);
@@ -104,74 +123,99 @@ function FeedContent() {
     <div className="space-y-6">
       {/* Clean Editorial Header */}
       <div className="pb-4 border-b border-[#E8E5DF]">
-        <h1 className="font-serif text-2xl sm:text-4xl font-bold text-charcoal-900 leading-tight">
-          {t('hero_title')}
-        </h1>
-        <p className="text-charcoal-600 text-sm mt-2 max-w-2xl leading-relaxed">
-          {t('hero_desc')}
-        </p>
-
-        {/* Responsive Feed Tabs & Language Filter */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-5 pt-4 border-t border-[#F0ECE6]">
-          {/* Main Feed Tabs (Full-width grid on mobile, inline on sm+) */}
-          <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 bg-[#ECE8E1] p-1 rounded-md border border-[#DED9D2] w-full sm:w-auto">
-            <button
-              onClick={() => setActiveTab('for-you')}
-              className={`px-4 py-2 sm:py-1.5 text-xs rounded transition-colors ${
-                activeTab === 'for-you'
-                  ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
-                  : 'text-charcoal-600 hover:text-charcoal-900 font-medium hover:bg-[#E2DDD5]'
-              }`}
-            >
-              {t('tab_for_you')}
-            </button>
-            <button
-              onClick={() => setActiveTab('latest')}
-              className={`px-4 py-2 sm:py-1.5 text-xs rounded transition-colors ${
-                activeTab === 'latest'
-                  ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
-                  : 'text-charcoal-600 hover:text-charcoal-900 font-medium hover:bg-[#E2DDD5]'
-              }`}
-            >
-              {t('tab_latest')}
-            </button>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <h1 className="font-serif text-2xl sm:text-4xl font-bold text-charcoal-900 leading-tight">
+              {t('hero_title')}
+            </h1>
+            <p className="text-charcoal-600 text-sm mt-2 max-w-2xl leading-relaxed">
+              {t('hero_desc')}
+            </p>
           </div>
 
-          {/* Language Filter (Full-width 3-col grid on mobile, inline on sm+) */}
-          <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 text-xs bg-[#ECE8E1] p-1 rounded-md border border-[#DED9D2] w-full sm:w-auto">
-            <button
-              onClick={() => setLangFilter('all')}
-              className={`px-3 py-1.5 sm:py-1 rounded text-xs transition-colors ${
-                langFilter === 'all'
-                  ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
-                  : 'text-charcoal-600 hover:text-charcoal-900 font-medium hover:bg-[#E2DDD5]'
-              }`}
-            >
-              {t('filter_lang_all')}
-            </button>
-            <button
-              onClick={() => setLangFilter('id')}
-              className={`px-3 py-1.5 sm:py-1 rounded text-xs transition-colors ${
-                langFilter === 'id'
-                  ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
-                  : 'text-charcoal-600 hover:text-charcoal-900 font-medium hover:bg-[#E2DDD5]'
-              }`}
-            >
-              {t('filter_lang_id')}
-            </button>
-            <button
-              onClick={() => setLangFilter('en')}
-              className={`px-3 py-1.5 sm:py-1 rounded text-xs transition-colors ${
-                langFilter === 'en'
-                  ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
-                  : 'text-charcoal-600 hover:text-charcoal-900 font-medium hover:bg-[#E2DDD5]'
-              }`}
-            >
-              {t('filter_lang_en')}
-            </button>
+          {/* Search Box */}
+          <form onSubmit={handleSearchSubmit} className="w-full md:w-72 shrink-0">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-charcoal-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder={lang === 'id' ? 'Cari berita atau topik...' : 'Search articles or topics...'}
+                aria-label={lang === 'id' ? 'Cari artikel' : 'Search articles'}
+                className="w-full pl-9 pr-8 py-2 text-xs bg-white border border-[#DED9D2] rounded-md text-charcoal-900 placeholder:text-charcoal-400 focus:outline-none focus:border-charcoal-900"
+              />
+              {(searchInput || appliedQuery) && (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-charcoal-400 hover:text-charcoal-900"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </form>
+        </div>
+
+        {/* Feed Tabs & Language Filter */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mt-5 pt-4 border-t border-[#F0ECE6]">
+          <div className="flex items-center gap-1 bg-[#ECE8E1] p-1 rounded-md border border-[#DED9D2] overflow-x-auto w-full sm:w-auto">
+            {[
+              { key: 'for-you' as const, label: t('tab_for_you') },
+              { key: 'latest' as const, label: t('tab_latest') },
+              { key: 'news' as const, label: t('tab_live_news') },
+              { key: 'community' as const, label: t('tab_community') },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={`px-3.5 py-2 sm:py-1.5 text-xs rounded whitespace-nowrap transition-colors shrink-0 ${
+                  activeTab === tab.key
+                    ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
+                    : 'text-charcoal-600 hover:text-charcoal-900 font-medium hover:bg-[#E2DDD5]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 text-xs bg-[#ECE8E1] p-1 rounded-md border border-[#DED9D2] w-full sm:w-auto shrink-0">
+            {[
+              { key: 'all', label: t('filter_lang_all') },
+              { key: 'id', label: t('filter_lang_id') },
+              { key: 'en', label: t('filter_lang_en') },
+            ].map((lf) => (
+              <button
+                key={lf.key}
+                onClick={() => setLangFilter(lf.key)}
+                className={`px-3 py-1.5 sm:py-1 rounded text-xs transition-colors ${
+                  langFilter === lf.key
+                    ? 'bg-charcoal-900 text-white font-semibold shadow-sm'
+                    : 'text-charcoal-600 hover:text-charcoal-900 font-medium hover:bg-[#E2DDD5]'
+                }`}
+              >
+                {lf.label}
+              </button>
+            ))}
           </div>
         </div>
       </div>
+
+      {/* Active Search Indicator */}
+      {appliedQuery && (
+        <div className="flex items-center justify-between text-xs text-charcoal-600 bg-[#FAF8F5] border border-[#E8E5DF] px-4 py-2.5 rounded-md">
+          <span>
+            {lang === 'id' ? 'Hasil pencarian untuk' : 'Search results for'}{' '}
+            <strong className="text-charcoal-900">&ldquo;{appliedQuery}&rdquo;</strong> ({totalCount})
+          </span>
+          <button onClick={clearSearch} className="text-accent font-semibold hover:underline">
+            {lang === 'id' ? 'Reset' : 'Clear'}
+          </button>
+        </div>
+      )}
 
       {/* Loading Skeleton or Article Grid */}
       {loading ? (
@@ -191,7 +235,7 @@ function FeedContent() {
             <ArticleCard
               key={article.id || `${article.slug}-${idx}`}
               article={article}
-              featured={idx === 0 && currentPage === 1 && categoryParam === 'all'}
+              featured={idx === 0 && currentPage === 1 && categoryParam === 'all' && !appliedQuery}
             />
           ))}
         </div>
@@ -206,7 +250,7 @@ function FeedContent() {
         </div>
       )}
 
-      {/* Responsive Numbered Pagination Controls */}
+      {/* Numbered Pagination */}
       {!loading && articles.length > 0 && totalPages > 1 && (
         <div className="pt-6 pb-4 border-t border-[#E8E5DF] flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="text-xs text-charcoal-600">

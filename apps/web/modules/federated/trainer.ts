@@ -1,24 +1,24 @@
 /**
- * Pure TypeScript Decoupled Bilingual BPR + FedProx (mu=0.01) Local Edge Trainer
+ * Pure TypeScript Decoupled 8-Topic Bilingual BPR + FedProx (mu=0.01) Local Edge Trainer
  * Runs inside a browser Web Worker off the main UI thread.
  *
  * Privacy Guarantee:
  * - userEmbedding (16-d) is updated strictly locally and NEVER included in delta output.
- * - Only L2-clipped, DP-noised shared projection deltas (3x16 categories + 2x16 languages + biases = 340B) leave the device.
+ * - Only L2-clipped, DP-noised shared projection deltas (8x16 categories + 2x16 languages + biases = 680B) leave the device.
  */
 
 export interface SharedGlobalWeights {
-  categories: ['ai', 'sports', 'history'];
+  categories: string[];
   languages?: ['id', 'en'];
   latentDim: number;
-  categoryWeights: number[][]; // 3 x 16
-  categoryBias: number[];      // 3
+  categoryWeights: number[][]; // 8 x 16
+  categoryBias: number[];      // 8
   languageWeights?: number[][]; // 2 x 16 [id, en]
   languageBias?: number[];      // 2 [id, en]
 }
 
 export interface LocalTrainingSignal {
-  categoryIndex: 0 | 1 | 2;
+  categoryIndex: number; // 0..7
   languageIndex?: 0 | 1; // 0 = 'id', 1 = 'en'
   weight: number; // Derived continuously from dwell time + like/bookmark
 }
@@ -36,8 +36,8 @@ export interface LocalFLTrainRequest {
 
 export interface LocalFLTrainResult {
   updatedUserEmbedding: number[];     // Stays strictly local / E2EE vault
-  categoryWeightsDelta: number[][];   // Safe DP-clipped shared category delta (3x16)
-  categoryBiasDelta: number[];        // Safe DP-clipped shared category bias delta (3)
+  categoryWeightsDelta: number[][];   // Safe DP-clipped shared category delta (8x16)
+  categoryBiasDelta: number[];        // Safe DP-clipped shared category bias delta (8)
   languageWeightsDelta: number[][];   // Safe DP-clipped shared language delta (2x16)
   languageBiasDelta: number[];        // Safe DP-clipped shared language bias delta (2)
   localLoss: number;
@@ -58,7 +58,6 @@ function dot(a: number[], b: number[]): number {
 
 function gaussianNoise(sigma: number): number {
   if (sigma <= 0) return 0;
-  // Box-Muller transform
   const u1 = Math.max(1e-7, Math.random());
   const u2 = Math.random();
   return Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2) * sigma;
@@ -76,15 +75,14 @@ function defaultLanguageWeights(dim: number): number[][] {
 
 export function runLocalFedProxTraining(req: LocalFLTrainRequest): LocalFLTrainResult {
   const dim = req.globalWeights.latentDim;
-  const numCats = 3;
+  const numCats = req.globalWeights.categoryWeights.length;
   const numLangs = 2;
   const mu = req.proximalMu ?? 0.01;
-  const lr = req.learningRate ?? 0.04;
+  const lr = req.learningRate ?? 0.035;
   const epochs = req.localEpochs ?? 5;
   const dpSigma = req.dpNoiseSigma ?? 0.01;
-  const clipMaxNorm = req.clipMaxNorm ?? 1.0;
+  const clipMaxNorm = req.clipMaxNorm ?? 1.25;
 
-  // Clone mutable local parameters
   const u = [...req.userEmbedding];
   const wGlobal = req.globalWeights.categoryWeights.map((r) => [...r]);
   const bGlobal = [...req.globalWeights.categoryBias];
@@ -99,21 +97,22 @@ export function runLocalFedProxTraining(req: LocalFLTrainRequest): LocalFLTrainR
   const signals =
     req.signals.length > 0
       ? req.signals
-      : [{ categoryIndex: 0 as const, languageIndex: 0 as const, weight: 0.5 }];
+      : [{ categoryIndex: 0, languageIndex: 0 as const, weight: 0.5 }];
 
   let finalLoss = 0.6931;
+  const negPairScale = 1 / Math.max(1, numCats - 1);
 
   for (let ep = 0; ep < epochs; ep++) {
     let epLoss = 0;
     let pairs = 0;
 
     for (const sig of signals) {
-      const posCat = sig.categoryIndex;
+      const posCat = Math.max(0, Math.min(numCats - 1, sig.categoryIndex));
       const posLang: 0 | 1 = sig.languageIndex === 0 ? 0 : 1;
       const negLang: 0 | 1 = posLang === 0 ? 1 : 0;
       const sampleW = Math.max(0.2, Math.min(3.0, sig.weight));
 
-      // 1. Pairwise Category BPR against competing categories
+      // 1. Pairwise Category BPR normalized across all competing topics
       for (let negCat = 0; negCat < numCats; negCat++) {
         if (negCat === posCat) continue;
 
@@ -122,10 +121,11 @@ export function runLocalFedProxTraining(req: LocalFLTrainRequest): LocalFLTrainR
         const margin = scorePos - scoreNeg;
         const prob = sigmoid(margin);
 
-        epLoss += -sampleW * Math.log(Math.max(1e-7, prob));
+        const pairW = sampleW * (2 * negPairScale);
+        epLoss += -pairW * Math.log(Math.max(1e-7, prob));
         pairs += 1;
 
-        const gradScale = -sampleW * (1 - prob);
+        const gradScale = -pairW * (1 - prob);
 
         for (let d = 0; d < dim; d++) {
           const uVal = u[d];
@@ -146,13 +146,12 @@ export function runLocalFedProxTraining(req: LocalFLTrainRequest): LocalFLTrainR
         bLocal[negCat] -= lr * (-gradScale + mu * (bLocal[negCat] - bGlobal[negCat]));
       }
 
-      // 2. Pairwise Bilingual Language BPR (posLang vs opposite language)
+      // 2. Pairwise Bilingual Language BPR (id vs en)
       const langScorePos = dot(u, wLangLocal[posLang]) + bLangLocal[posLang];
       const langScoreNeg = dot(u, wLangLocal[negLang]) + bLangLocal[negLang];
       const langMargin = langScorePos - langScoreNeg;
       const langProb = sigmoid(langMargin);
 
-      // Weight language BPR at 0.8x so topic and language signals co-adapt smoothly in shared latent space
       const langWeight = sampleW * 0.8;
       epLoss += -langWeight * Math.log(Math.max(1e-7, langProb));
       pairs += 1;
@@ -183,7 +182,7 @@ export function runLocalFedProxTraining(req: LocalFLTrainRequest): LocalFLTrainR
     }
   }
 
-  // Compute raw parameter deltas ΔW = W_local - W_global
+  // Compute raw deltas ΔW = W_local - W_global
   const deltaW: number[][] = [];
   const deltaB: number[] = [];
   const deltaLangW: number[][] = [];

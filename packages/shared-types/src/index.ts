@@ -7,9 +7,28 @@
 // 1. ARTICLE & CONTENT CONTRACTS
 // ==========================================
 
-export type ArticleCategory = 'AI' | 'Sports' | 'History' | string;
+export type TopicSlug =
+  | 'ai'
+  | 'sports'
+  | 'history'
+  | 'science'
+  | 'economy'
+  | 'health'
+  | 'climate'
+  | 'culture';
 
-export type ArticleSourceType = 'AI_GENERATED' | 'SYNTHETIC_GENERATED' | 'EXTERNAL_BENCHMARK' | 'EDITORIAL_ORIGINAL';
+export type ArticleCategory = TopicSlug | string;
+
+export type ArticleSourceType =
+  | 'AI_GENERATED'
+  | 'SYNTHETIC_GENERATED'
+  | 'EXTERNAL_BENCHMARK'
+  | 'EDITORIAL_ORIGINAL'
+  | 'LIVE_NEWS_RSS'
+  | 'COMMUNITY_AUTHORED';
+
+export type UserRole = 'USER' | 'ADMIN';
+export type PostStatus = 'PUBLISHED' | 'DRAFT';
 
 export interface Article {
   article_id: string;
@@ -21,6 +40,7 @@ export interface Article {
   excerpt?: string;
   summary?: string;
   category: ArticleCategory;
+  category_slug?: string;
   subcategory: string;
   tags: string[];
   word_count: number;
@@ -28,6 +48,8 @@ export interface Article {
   estimated_read_min: number;
   readingTimeMinutes?: number;
   author?: string;
+  author_id?: string | null;
+  author_name?: string | null;
   language: string;
   image_url: string | null;
   image_license?: string | null;
@@ -35,6 +57,8 @@ export interface Article {
   published_at: string; // ISO-8601
   publishedAt?: string;
   source_type?: ArticleSourceType;
+  status?: PostStatus;
+  external_url?: string | null;
   reference_urls?: string[];
 }
 
@@ -116,6 +140,7 @@ export interface UserAccount {
   id: string;
   email: string;
   username: string;
+  role?: UserRole;
   created_at: string;
 }
 

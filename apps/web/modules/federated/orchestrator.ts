@@ -4,7 +4,11 @@ import {
   getUserLocalEvents,
   saveLocalProfile,
 } from '@/lib/indexed-db';
-import { normalizeCategorySlug } from '@/lib/categories';
+import {
+  CATEGORY_INDEX,
+  createUniformTopicWeights,
+  normalizeCategorySlug,
+} from '@/lib/categories';
 import { pushEncryptedAccountProfile } from '@/modules/e2ee';
 import {
   LocalFLTrainRequest,
@@ -40,12 +44,6 @@ export interface FLRoundExecutionResult {
 
 let cachedGlobalModel: { fetchedAt: number; data: GlobalFLModelResponse } | null = null;
 let flRoundInFlight = false;
-
-const CAT_INDEX: Record<'ai' | 'sports' | 'history', 0 | 1 | 2> = {
-  ai: 0,
-  sports: 1,
-  history: 2,
-};
 
 export async function fetchGlobalFLModel(forceRefresh = false): Promise<GlobalFLModelResponse | null> {
   if (!forceRefresh && cachedGlobalModel && Date.now() - cachedGlobalModel.fetchedAt < 30_000) {
@@ -172,7 +170,7 @@ export async function maybeRunBrowserFLRound(options: {
         w = Math.max(0.5, Math.min(durationMs / 45_000, 2.5));
       }
       return {
-        categoryIndex: CAT_INDEX[catSlug],
+        categoryIndex: CATEGORY_INDEX[catSlug],
         languageIndex,
         weight: w,
       };
@@ -180,7 +178,7 @@ export async function maybeRunBrowserFLRound(options: {
 
     const activeProfile = profile || {
       userId,
-      topicWeights: { ai: 0.3333, sports: 0.3333, history: 0.3334 },
+      topicWeights: createUniformTopicWeights(),
       languageWeights: { id: 0.5, en: 0.5 },
       userEmbedding: createInitialUserEmbedding(),
       localRoundCount: 0,

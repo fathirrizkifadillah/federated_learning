@@ -198,7 +198,7 @@ export default function FLNetworkPage() {
           </span>
           <div className="text-base font-bold text-emerald-700 mt-1">0 Bytes Raw Logs</div>
           <span className="text-[11px] text-charcoal-500">
-            {lang === 'id' ? 'Delta bilingual 340B + E2EE AES-GCM' : '340B bilingual delta + E2EE AES-GCM'}
+            {lang === 'id' ? 'Delta 8-topik bilingual 680B + E2EE' : '680B 8-topic bilingual delta + E2EE'}
           </span>
         </div>
       </div>

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { prisma } from '../../config/prisma';
+import { TOPIC_SLUGS, TopicSlug } from '../../config/topics';
 import {
   LATENT_DIM,
   NUM_CATEGORIES,
@@ -15,11 +16,11 @@ const LOGS_DIR = path.join(REPO_ROOT, 'logs');
 const FL_LOG_FILE = path.join(LOGS_DIR, 'federated_learning.log');
 
 export interface SharedGlobalWeights {
-  categories: ['ai', 'sports', 'history'];
+  categories: TopicSlug[];
   languages: ['id', 'en'];
   latentDim: number;
-  categoryWeights: number[][]; // 3 x 16 shared category projection vectors
-  categoryBias: number[];      // 3 global category biases
+  categoryWeights: number[][]; // 8 x 16 shared category projection vectors
+  categoryBias: number[];      // 8 global category biases
   languageWeights: number[][]; // 2 x 16 shared bilingual projection vectors [id, en]
   languageBias: number[];      // 2 global language biases [id, en]
 }
@@ -56,27 +57,51 @@ function buildInitialLanguageWeights(): number[][] {
   return languageWeights;
 }
 
+function buildCategoryRow(c: number): number[] {
+  const row: number[] = [];
+  for (let d = 0; d < LATENT_DIM; d++) {
+    const inBand = Math.floor(d / 2) === c ? 0.34 : 0.04;
+    const harmonic = Math.sin((c + 1) * (d + 1) * 0.7) * 0.07;
+    row.push(Number((inBand + harmonic).toFixed(5)));
+  }
+  return row;
+}
+
 function buildInitialWeights(): SharedGlobalWeights {
-  // Deterministic orthogonal-like semantic initialization across 3 topics & 2 languages x 16 latent dims
+  // Deterministic orthogonal-like semantic initialization across 8 topics & 2 languages x 16 latent dims
   const categoryWeights: number[][] = [];
   for (let c = 0; c < NUM_CATEGORIES; c++) {
-    const row: number[] = [];
-    for (let d = 0; d < LATENT_DIM; d++) {
-      const inBand = Math.floor(d / 5) === c ? 0.35 : 0.04;
-      const harmonic = Math.sin((c + 1) * (d + 1) * 0.7) * 0.08;
-      row.push(Number((inBand + harmonic).toFixed(5)));
-    }
-    categoryWeights.push(row);
+    categoryWeights.push(buildCategoryRow(c));
   }
   return {
-    categories: ['ai', 'sports', 'history'],
+    categories: [...TOPIC_SLUGS],
     languages: ['id', 'en'],
     latentDim: LATENT_DIM,
     categoryWeights,
-    categoryBias: [0.0, 0.0, 0.0],
+    categoryBias: Array(NUM_CATEGORIES).fill(0.0),
     languageWeights: buildInitialLanguageWeights(),
     languageBias: [0.0, 0.0],
   };
+}
+
+function normalizeCategoryWeights(existing?: number[][]): number[][] {
+  const base = Array.isArray(existing) ? existing.map((r) => [...r]) : [];
+  const out: number[][] = [];
+  for (let c = 0; c < NUM_CATEGORIES; c++) {
+    if (base[c] && base[c].length === LATENT_DIM) {
+      out.push(base[c]);
+    } else {
+      out.push(buildCategoryRow(c));
+    }
+  }
+  return out;
+}
+
+function normalizeCategoryBias(existing?: number[]): number[] {
+  const base = Array.isArray(existing) ? [...existing] : [];
+  return Array.from({ length: NUM_CATEGORIES }, (_, i) =>
+    Number.isFinite(base[i]) ? base[i] : 0.0
+  );
 }
 
 async function ensureModelVersionRecord() {
@@ -119,11 +144,11 @@ export class FederatedService {
 
     const parsed = JSON.parse(record.weightsJson) as Partial<SharedGlobalWeights>;
     const weights: SharedGlobalWeights = {
-      categories: ['ai', 'sports', 'history'],
+      categories: [...TOPIC_SLUGS],
       languages: ['id', 'en'],
       latentDim: parsed.latentDim || LATENT_DIM,
-      categoryWeights: parsed.categoryWeights || buildInitialWeights().categoryWeights,
-      categoryBias: parsed.categoryBias || [0.0, 0.0, 0.0],
+      categoryWeights: normalizeCategoryWeights(parsed.categoryWeights),
+      categoryBias: normalizeCategoryBias(parsed.categoryBias),
       languageWeights: parsed.languageWeights || buildInitialLanguageWeights(),
       languageBias: parsed.languageBias || [0.0, 0.0],
     };

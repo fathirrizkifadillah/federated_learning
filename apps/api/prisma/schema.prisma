@@ -10,15 +10,22 @@ generator client {
   binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
+enum UserRole {
+  USER
+  ADMIN
+}
+
 model User {
   id           String       @id @default(uuid())
   email        String       @unique
   passwordHash String
   username     String       @unique
+  role         UserRole     @default(USER)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
   profile      UserProfile?
   sessions     Session[]
+  posts        Post[]
 
   @@index([email])
   @@index([username])
@@ -68,6 +75,13 @@ enum SourceType {
   SYNTHETIC_GENERATED
   EXTERNAL_BENCHMARK
   EDITORIAL_ORIGINAL
+  LIVE_NEWS_RSS
+  COMMUNITY_AUTHORED
+}
+
+enum PostStatus {
+  PUBLISHED
+  DRAFT
 }
 
 model Post {
@@ -78,6 +92,11 @@ model Post {
   excerpt          String?     @db.Text
   categoryId       String
   category         Category    @relation(fields: [categoryId], references: [id])
+  authorId         String?
+  author           User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorName       String?
+  status           PostStatus  @default(PUBLISHED)
+  externalUrl      String?
   tags             PostTag[]
   images           PostImage[]
   wordCount        Int
@@ -90,6 +109,10 @@ model Post {
   updatedAt        DateTime    @updatedAt
 
   @@index([categoryId, publishedAt(sort: Desc)])
+  @@index([language, categoryId, publishedAt(sort: Desc)])
+  @@index([sourceType, publishedAt(sort: Desc)])
+  @@index([authorId, createdAt(sort: Desc)])
+  @@index([externalUrl])
   @@index([publishedAt(sort: Desc)])
 }
 

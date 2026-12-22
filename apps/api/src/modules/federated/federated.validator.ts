@@ -27,18 +27,20 @@ const FORBIDDEN_PRIVACY_KEYS = new Set([
   'likedarticles',
 ]);
 
+import { TOPIC_SLUGS } from '../../config/topics';
+
 export const LATENT_DIM = 16;
-export const NUM_CATEGORIES = 3; // [ai, sports, history]
+export const NUM_CATEGORIES = TOPIC_SLUGS.length; // 8 topics
 export const NUM_LANGUAGES = 2;  // [id, en]
-export const MAX_DELTA_L2_NORM = 5.0;
+export const MAX_DELTA_L2_NORM = 6.0;
 export const MAX_E2EE_BLOB_CHARS = 65536;
 
 export interface ValidatedDeltaPayload {
   baseRound: number;
   sampleCount: number;
   localLoss: number;
-  categoryWeightsDelta: number[][];  // 3 x 16
-  categoryBiasDelta: number[];       // 3
+  categoryWeightsDelta: number[][];  // 8 x 16
+  categoryBiasDelta: number[];       // 8
   languageWeightsDelta?: number[][]; // 2 x 16
   languageBiasDelta?: number[];      // 2
   dpNoiseSigma: number;

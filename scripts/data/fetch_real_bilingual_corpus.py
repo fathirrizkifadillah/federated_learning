@@ -1,13 +1,16 @@
 """
-Y News — Real Bilingual Long-Form Editorial Corpus Fetcher (Batched Revisions API)
-Fetches 2,000 100% genuine, unique, long-form articles (1,000 Indonesian + 1,000 English)
-balanced across AI, Sports, and World History from Indonesian & English Wikipedia APIs,
-plus the 30 curated flagship essays with academic citations.
+Y News V3 — 8-Topic 8,000-Article Real Bilingual Long-Form Factual Corpus Collector
+Fetches 8,000 100% genuine, unique, long-form factual articles (4,000 ID + 4,000 EN)
+balanced across ALL 8 editorial topics (500 ID + 500 EN per topic) from Indonesian & English Wikipedia APIs,
+reusing already-verified articles from apps/api/prisma/real-articles-corpus.json.gz.
 
-Uses polite sequential batched MediaWiki API requests (25 full articles per request -> ~90 requests total,
-zero rate-limiting, finishes in ~45-60s) + stack-based wikitext parser for clean multi-paragraph prose.
+Performance & Politeness:
+- Runs 2 dedicated host workers (1 for id.wikipedia.org, 1 for en.wikipedia.org)
+- Fetches up to 50 full articles per single MediaWiki API call with polite pacing
+- Output saved to scripts/data/real-articles-8000.json.gz (loaded into local & Neon PostgreSQL via prisma/load-corpus.ts)
 """
 
+import concurrent.futures
 import gzip
 import html
 import json
@@ -19,79 +22,166 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Set, Tuple
 import requests
 
-USER_AGENT = "YNewsAcademicReader/2.0 (https://ynews.vedora.my.id; academic-fl-research)"
-SESSION = requests.Session()
-SESSION.headers.update({"User-Agent": USER_AGENT})
+USER_AGENT = "YNewsAcademicReader/3.0 (https://ynews.vedora.my.id; factual-bilingual-fl-research)"
 
-FLAGSHIP_PATH = os.path.join("apps", "api", "prisma", "flagship-articles.json")
-OUTPUT_GZ_PATH = os.path.join("apps", "api", "prisma", "real-articles-corpus.json.gz")
+BASE_CORPUS_GZ = os.path.join("apps", "api", "prisma", "real-articles-corpus.json.gz")
+OUTPUT_8K_GZ = os.path.join("scripts", "data", "real-articles-8000.json.gz")
 
-TARGETS: Dict[Tuple[str, str], int] = {
-    ("id", "cat-ai-001"): 334,
-    ("id", "cat-sports-002"): 333,
-    ("id", "cat-history-003"): 333,
-    ("en", "cat-ai-001"): 334,
-    ("en", "cat-sports-002"): 333,
-    ("en", "cat-history-003"): 333,
-}
+TOPIC_CAT_IDS = [
+    ("cat-ai-001", "ai"),
+    ("cat-sports-002", "sports"),
+    ("cat-history-003", "history"),
+    ("cat-science-004", "science"),
+    ("cat-economy-005", "economy"),
+    ("cat-health-006", "health"),
+    ("cat-climate-007", "climate"),
+    ("cat-culture-008", "culture"),
+]
+
+TARGET_PER_BUCKET = 500  # 8 topics x 500 ID + 8 topics x 500 EN = 8,000 real articles!
 
 SEARCH_QUERIES: Dict[Tuple[str, str], List[str]] = {
+    # --- INDONESIAN (ID) ---
     ("id", "cat-ai-001"): [
-        "kecerdasan buatan", "pembelajaran mesin", "pembelajaran dalam", "jaringan saraf tiruan",
-        "pemrosesan bahasa alami", "visi komputer", "robotika", "ilmu komputer", "algoritma",
-        "komputasi kuantum", "kriptografi", "keamanan siber", "ilmu data", "komputasi awan",
-        "sistem operasi", "arsitektur komputer", "mikroprosesor semikonduktor", "internet of things",
-        "pengenalan pola", "model bahasa besar", "pembelajaran penguatan", "otomasi industri",
-        "basis data relasional", "rekayasa perangkat lunak", "jaringan komputer", "realitas virtual",
-        "blockchain", "komputasi terdistribusi", "superkomputer", "bioinformatika",
+        "kecerdasan buatan", "pembelajaran mesin", "jaringan saraf tiruan", "pemrosesan bahasa alami",
+        "visi komputer", "robotika", "algoritma komputer", "komputasi kuantum", "kriptografi",
+        "keamanan siber", "komputasi awan", "sistem operasi", "arsitektur komputer", "mikroprosesor",
+        "internet of things", "model bahasa besar", "rekayasa perangkat lunak", "basis data",
+        "jaringan komputer", "realitas virtual", "blockchain", "superkomputer", "bahasa pemrograman",
+        "kompresi data", "protokol internet", "perangkat keras komputer", "kecerdasan komputasional",
+        "grafika komputer", "sistem terdistribusi", "otomasi industri",
     ],
     ("id", "cat-sports-002"): [
         "sepak bola", "piala dunia fifa", "bulu tangkis", "olimpiade", "bola basket",
         "formula satu", "motogp", "atletik maraton", "tenis grand slam", "renang olahraga",
-        "bola voli", "tinju dunia", "catur grandmaster", "pencak silat", "balap sepeda tour de france",
-        "liga champions uefa", "liga inggris", "tim nasional sepak bola indonesia", "asian games",
-        "piala thomas", "nba", "senam artistik", "angkat besi", "panahan",
-        "taktik sepak bola", "stadion sepak bola", "tenis meja", "golf", "rugbi", "kriket",
+        "bola voli", "tinju dunia", "catur", "pencak silat", "balap sepeda",
+        "liga champions uefa", "liga inggris", "tim nasional sepak bola", "asian games", "nba",
+        "senam artistik", "angkat besi", "panahan", "stadion sepak bola", "tenis meja",
+        "golf", "rugbi", "kriket", "bisbol", "hoki es", "panjat tebing", "dayung olahraga",
     ],
     ("id", "cat-history-003"): [
         "sejarah indonesia", "kerajaan majapahit", "kerajaan sriwijaya", "kerajaan mataram",
-        "perang diponegoro", "proklamasi kemerdekaan indonesia", "jalur rempah", "jalur sutra",
+        "perang diponegoro", "proklamasi kemerdekaan", "jalur rempah", "jalur sutra",
         "mesopotamia", "mesir kuno", "kekaisaran romawi", "yunani kuno",
         "revolusi industri", "renaisans", "perang dunia pertama", "perang dunia kedua",
-        "perang dingin", "kekhalifahan abbasiyah", "kesultanan utsmaniyah", "dinasti tang ming",
-        "candi borobudur prambanan", "voc hindia belanda", "sumpah pemuda", "konferensi asia afrika",
-        "arkeologi nusantara", "kerajaan kutai tarumanegara", "kesultanan aceh demak",
-        "peradaban maya inka", "kekaisaran mongol", "penjelajahan samudra",
+        "perang dingin", "kekhalifahan abbasiyah", "kesultanan utsmaniyah", "dinasti tiongkok",
+        "candi borobudur", "hindia belanda", "sumpah pemuda", "konferensi asia afrika",
+        "arkeologi nusantara", "kesultanan aceh", "peradaban maya inka", "kekaisaran mongol",
+        "penjelajahan samudra", "revolusi prancis", "sejarah jepang", "kekaisaran bizantium",
     ],
+    ("id", "cat-science-004"): [
+        "fisika kuantum", "astronomi", "tata surya", "lubang hitam", "galaksi bima sakti",
+        "teleskop luar angkasa", "eksplorasi antariksa", "nasa roket", "biologi molekuler",
+        "genetika dna", "evolusi biologi", "kimia organik", "tabel periodik unsur",
+        "termodinamika", "elektromagnetisme", "relativitas einstein", "partikel subatom",
+        "geologi bumi", "tektonik lempeng", "gunung berapi", "oseanografi", "matematika murni",
+        "mikrobiologi", "ekologi sains", "satelit buatan", "planet mars", "fisika nuklir",
+        "spektroskopi", "paleontologi fosil", "neurobiologi", "botani tumbuhan", "zoologi",
+    ],
+    ("id", "cat-economy-005"): [
+        "ekonomi makro", "ekonomi mikro", "bank sentral", "inflasi ekonomi", "pasar modal saham",
+        "perdagangan internasional", "produk domestik bruto", "kebijakan fiskal", "kebijakan moneter",
+        "perbankan syariah", "mata uang rupiah", "koperasi indonesia", "industri manufaktur",
+        "ekonomi digital", "kewirausahaan bisnis", "manajemen keuangan", "akuntansi",
+        "investasi pasar", "ekspor impor", "pertumbuhan ekonomi", "krisis keuangan", "pajak negara",
+        "bursa efek", "perusahaan multinasional", "rantai pasok logistik", "ekonomi pembangunan",
+        "sumber daya ekonomi", "kredit perbankan", "asuransi keuangan", "pariwisata ekonomi",
+    ],
+    ("id", "cat-health-006"): [
+        "kesehatan masyarakat", "kedokteran modern", "sistem kekebalan tubuh", "vaksinasi imunisasi",
+        "anatomi manusia", "penyakit jantung", "kanker onkologi", "diabetes melitus",
+        "neurologi otak", "psikologi kesehatan mental", "gizi nutrisi", "farmakologi obat",
+        "antibiotik bakteri", "virus epidemiologi", "bedah kedokteran", "radiologi medis",
+        "kesehatan ibu anak", "fisiologi manusia", "sistem pernapasan", "sistem pencernaan",
+        "penyakit menular", "organisasi kesehatan dunia", "genomik medis", "terapi fisik",
+        "hematologi darah", "dermatologi kulit", "oftalmologi mata", "kardiologi", "endokrinologi",
+    ],
+    ("id", "cat-climate-007"): [
+        "perubahan iklim", "pemanasan global", "energi terbarukan", "tenaga surya", "tenaga angin",
+        "hutan hujan tropis", "keanekaragaman hayati", "konservasi alam", "terumbu karang",
+        "efek rumah kaca", "emisi karbon", "deforestasi hutan", "daur ulang limbah",
+        "pencemaran udara", "pencemaran laut", "ekosistem mangrove", "taman nasional indonesia",
+        "spesies terancam punah", "geotermal panas bumi", "pembangkit listrik air",
+        "meteorologi cuaca", "siklus air hidrologi", "pertanian berkelanjutan", "lautan bumi",
+        "gletser es kutub", "lapisan ozon", "bencana banjir kekeringan", "konservasi satwa",
+    ],
+    ("id", "cat-culture-008"): [
+        "kebudayaan indonesia", "seni rupa", "arsitektur tradisional", "sastra indonesia",
+        "musik klasik", "gamelan nusantara", "wayang kulit", "batik indonesia",
+        "sinema perfilman", "teater seni pertunjukan", "tari tradisional", "bahasa daerah indonesia",
+        "museum seni", "warisan budaya unesco", "fotografi seni", "seni patung",
+        "kaligrafi seni", "kuliner tradisional", "filsafat budaya", "antropologi budaya",
+        "sastra dunia", "desain grafis", "opera musik", "puisi prosa", "kerajinan tekstil",
+        "festival budaya", "arsitektur gotik modern", "seni kontemporer", "mitologi nusantara",
+    ],
+
+    # --- ENGLISH (EN) ---
     ("en", "cat-ai-001"): [
         "artificial intelligence", "machine learning", "deep learning", "neural network",
         "transformer deep learning", "large language model", "federated learning", "reinforcement learning",
         "computer vision", "natural language processing", "autonomous robotics", "differential privacy",
-        "quantum computing", "algorithmic game theory", "computational complexity", "cryptography",
-        "distributed computing", "graphics processing unit", "bayesian inference", "information theory",
-        "speech recognition", "recommender system", "generative artificial intelligence", "diffusion model",
-        "graph neural network", "formal verification", "cybersecurity", "edge computing",
-        "autonomous vehicle", "ai ethics safety",
+        "quantum computing", "cryptography", "distributed computing", "graphics processing unit",
+        "bayesian inference", "information theory", "recommender system", "diffusion model",
+        "graph neural network", "cybersecurity", "edge computing", "compiler programming language",
+        "operating system kernel", "database management system", "computer architecture", "semiconductor fabrication",
     ],
     ("en", "cat-sports-002"): [
         "association football tactics", "fifa world cup", "uefa champions league", "basketball analytics",
         "national basketball association", "formula one aerodynamics", "badminton championship",
-        "olympic games history", "marathon running physiology", "tennis grand slam", "tour de france cycling",
+        "olympic games", "marathon running physiology", "tennis grand slam", "tour de france cycling",
         "sports biomechanics", "exercise physiology", "competitive swimming", "athletics track and field",
-        "chess world championship", "boxing heavyweight", "motogp racing", "cricket test match",
+        "chess world championship", "boxing heavyweight", "motogp", "cricket test match",
         "rugby union", "volleyball olympic", "baseball sabermetrics", "ice hockey", "golf major",
-        "sports medicine", "triathlon endurance", "gymnastics olympic", "weightlifting",
-        "table tennis", "martial arts history",
+        "triathlon endurance", "gymnastics", "weightlifting", "rowing sport", "table tennis", "fencing sport",
     ],
     ("en", "cat-history-003"): [
-        "world history ancient", "roman empire", "ancient greece", "ancient egypt", "mesopotamia",
-        "silk road trade", "maritime southeast asia history", "majapahit srivijaya", "angkor khmer empire",
+        "roman empire", "ancient greece", "ancient egypt", "mesopotamia", "silk road trade",
+        "maritime southeast asia history", "majapahit srivijaya", "angkor khmer empire",
         "islamic golden age", "renaissance europe", "industrial revolution", "printing press history",
         "age of discovery", "ottoman empire", "mongol empire", "tang dynasty ming dynasty",
         "maya civilization inca empire", "archaeology ancient cities", "world war i", "world war ii",
         "cold war history", "french revolution", "scientific revolution", "indian ocean trade",
-        "byzantine empire", "persian empire", "meiji restoration japan", "history of cartography",
-        "history of medicine",
+        "byzantine empire", "persian empire", "meiji restoration", "history of cartography", "bronze age",
+    ],
+    ("en", "cat-science-004"): [
+        "quantum mechanics", "astrophysics", "black hole", "james webb space telescope", "solar system",
+        "exoplanet discovery", "nasa spaceflight", "molecular biology", "crispr gene editing",
+        "evolutionary biology", "organic chemistry", "particle physics cern", "general relativity",
+        "thermodynamics", "electromagnetism", "plate tectonics", "volcanology", "oceanography",
+        "paleontology dinosaur", "neuroscience brain", "microbiology", "nuclear fusion", "superconductivity",
+        "materials science", "spectroscopy astronomy", "cosmology big bang", "genetics genome", "biochemistry",
+    ],
+    ("en", "cat-economy-005"): [
+        "macroeconomics", "central bank monetary policy", "inflation economics", "stock market finance",
+        "international trade", "gross domestic product", "fiscal policy taxation", "financial crisis",
+        "supply chain logistics", "venture capital startup", "industrial organization", "game theory economics",
+        "behavioral economics", "development economics", "labor economics", "cryptocurrency finance",
+        "bond market sovereign debt", "foreign exchange market", "antitrust competition law", "corporate governance",
+        "economic history", "globalization trade", "energy economics", "agricultural economics", "banking system",
+    ],
+    ("en", "cat-health-006"): [
+        "public health epidemiology", "immunology vaccine", "oncology cancer research", "cardiology heart disease",
+        "neurology brain disorder", "clinical trial medicine", "pharmacology drug discovery", "antibiotic resistance",
+        "virology infectious disease", "nutrition metabolism", "mental health psychiatry", "human anatomy physiology",
+        "medical imaging mri", "surgical techniques", "endocrinology diabetes", "hematology blood",
+        "genetics hereditary disease", "sleep science circadian", "world health organization", "biomedical engineering",
+        "regenerative medicine stem cell", "microbiome gut health", "preventive medicine", "radiotherapy",
+    ],
+    ("en", "cat-climate-007"): [
+        "climate change science", "global warming greenhouse", "renewable energy solar", "wind power engineering",
+        "tropical rainforest ecology", "biodiversity conservation", "coral reef ecosystem", "carbon capture",
+        "deforestation amazon", "ocean acidification", "atmospheric science meteorology", "glaciology ice sheet",
+        "geothermal energy", "hydroelectric power", "electric grid energy storage", "circular economy recycling",
+        "air pollution environment", "wildlife conservation endangered", "sustainable agriculture", "wetland mangrove",
+        "ozone layer stratosphere", "hydrology water cycle", "environmental policy paris agreement", "marine biology",
+    ],
+    ("en", "cat-culture-008"): [
+        "world literature classics", "history of architecture", "classical music symphony", "cinema film history",
+        "fine art painting", "renaissance art sculpture", "unesco world heritage", "performing arts theater",
+        "jazz blues music history", "photography art history", "modernist architecture", "cultural anthropology",
+        "linguistics world languages", "folklore mythology", "graphic design typography", "museum curation",
+        "opera ballet", "indonesian traditional culture", "japanese art ukiyo-e", "islamic architecture art",
+        "poetry literary criticism", "contemporary art", "culinary history gastronomy", "ceramic textile art",
     ],
 }
 
@@ -108,24 +198,6 @@ SKIP_TITLE_PREFIXES = (
 )
 
 
-def polite_get(url: str, params: Dict) -> Optional[requests.Response]:
-    for attempt in range(4):
-        try:
-            r = SESSION.get(url, params=params, timeout=20)
-            if r.status_code == 200:
-                time.sleep(0.22)
-                return r
-            if r.status_code == 429:
-                wait = int(r.headers.get("Retry-After", "4")) + attempt * 2
-                print(f"    [rate-limit 429] pausing {wait}s...", flush=True)
-                time.sleep(wait)
-                continue
-            return None
-        except Exception:
-            time.sleep(1.0)
-    return None
-
-
 def slugify(text: str) -> str:
     norm = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
     s = re.sub(r"[^a-z0-9]+", "-", norm.lower()).strip("-")
@@ -133,7 +205,6 @@ def slugify(text: str) -> str:
 
 
 def strip_balanced(text: str, open_tok: str, close_tok: str) -> str:
-    """Stack-based removal of nested {{...}} templates or {|...|} wiki tables."""
     out = []
     i = 0
     n = len(text)
@@ -156,7 +227,6 @@ def strip_balanced(text: str, open_tok: str, close_tok: str) -> str:
 
 
 def strip_file_links(text: str) -> str:
-    """Remove [[File:...]], [[Image:...]], [[Berkas:...]], [[Gambar:...]], [[Category:...]], [[Kategori:...]] cleanly."""
     prefixes = ("[[file:", "[[image:", "[[berkas:", "[[gambar:", "[[category:", "[[kategori:", "[[media:")
     lower = text.lower()
     out = []
@@ -184,34 +254,27 @@ def strip_file_links(text: str) -> str:
 def clean_wikitext_to_prose(raw: str) -> str:
     if not raw or raw.lstrip().lower().startswith("#redirect") or raw.lstrip().lower().startswith("#alih"):
         return ""
-
-    # Cut trailing reference/see-also sections early
     text = TRAILING_SECTION_RE.sub("", raw)
-    # Remove HTML comments, <ref>...</ref>, <ref .../>, <gallery>...</gallery>, <math>...</math>, <nowiki>
     text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
     text = re.sub(r"<ref\b[^>]*/>", "", text, flags=re.IGNORECASE)
     text = re.sub(r"<ref\b[^>]*>.*?</ref>", "", text, flags=re.IGNORECASE | re.DOTALL)
-    text = re.sub(r"<(gallery|math|chem|score|timeline|syntaxhighlight|code|table|style|div)\b[^>]*>.*?</\1>", "", text, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(
+        r"<(gallery|math|chem|score|timeline|syntaxhighlight|code|table|style|div)\b[^>]*>.*?</\1>",
+        "",
+        text,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
     text = re.sub(r"</?[a-zA-Z][^>]*>", "", text)
-
-    # Strip nested tables {|...|} and nested templates {{...}}
     text = strip_balanced(text, "{|", "|}")
     text = strip_balanced(text, "{{", "}}")
     text = strip_file_links(text)
-
-    # Convert wikilinks [[Target|Display]] -> Display and [[Target]] -> Target
     text = re.sub(r"\[\[[^\[\]|]+\|([^\[\]]+)\]\]", r"\1", text)
     text = re.sub(r"\[\[([^\[\]]+)\]\]", r"\1", text)
-
-    # Convert external links [https://... Label] -> Label, bare [https://...] -> ""
     text = re.sub(r"\[https?://[^\s\]]+\s+([^\]]+)\]", r"\1", text)
     text = re.sub(r"\[https?://[^\s\]]+\]", "", text)
-
-    # Remove bold/italic wiki quotes
     text = re.sub(r"'{2,5}", "", text)
     text = html.unescape(text)
 
-    # Clean lines into readable paragraphs
     paragraphs: List[str] = []
     cur_buf: List[str] = []
 
@@ -222,9 +285,8 @@ def clean_wikitext_to_prose(raw: str) -> str:
         para = re.sub(r"\(\s*[;,:\s]*\)", "", para)
         para = re.sub(r"\s+([,.;:!?])", r"\1", para)
         para = re.sub(r"\s{2,}", " ", para).strip()
-        # Keep genuine prose paragraphs (at least 18 words, no lingering wiki syntax)
         if (
-            len(para.split()) >= 18
+            len(para.split()) >= 16
             and "{{" not in para
             and "}}" not in para
             and "[[" not in para
@@ -242,12 +304,7 @@ def clean_wikitext_to_prose(raw: str) -> str:
         if not s:
             flush()
             continue
-        # Skip list items, magic words, table remnants, section headers
-        if s.startswith(("*", "#", ":", ";", "|", "!", "__")):
-            flush()
-            continue
-        m = re.match(r"^={2,5}\s*(.+?)\s*={2,5}$", s)
-        if m:
+        if s.startswith(("*", "#", ":", ";", "|", "!", "__")) or re.match(r"^={2,5}\s*.+?\s*={2,5}$", s):
             flush()
             continue
         cur_buf.append(s)
@@ -256,24 +313,22 @@ def clean_wikitext_to_prose(raw: str) -> str:
     if not paragraphs:
         return ""
 
-    # Select rich long-form slice: 380-820 words cleanly ending at paragraph boundary
     kept: List[str] = []
     total_w = 0
     for p in paragraphs:
         pw = len(p.split())
-        if total_w + pw > 840 and total_w >= 360:
+        if total_w + pw > 800 and total_w >= 340:
             break
         kept.append(p)
         total_w += pw
-
     return "\n\n".join(kept).strip()
 
 
 def make_excerpt(body: str) -> str:
     first_para = body.split("\n\n")[0].strip()
-    if len(first_para) <= 240:
+    if len(first_para) <= 235:
         return first_para
-    cut = first_para[:240]
+    cut = first_para[:235]
     last_dot = cut.rfind(". ")
     if last_dot > 100:
         return cut[: last_dot + 1]
@@ -281,250 +336,228 @@ def make_excerpt(body: str) -> str:
     return (cut[:last_space] if last_space > 100 else cut) + "..."
 
 
-def search_candidate_pageids(lang: str, query: str, limit: int = 50) -> List[Tuple[int, str]]:
-    url = f"https://{lang}.wikipedia.org/w/api.php"
-    r = polite_get(
-        url,
-        {
-            "action": "query",
-            "format": "json",
-            "list": "search",
-            "srsearch": query,
-            "srnamespace": 0,
-            "srlimit": limit,
-        },
-    )
-    if not r:
-        return []
-    hits = r.json().get("query", {}).get("search", [])
-    out = []
-    for h in hits:
-        title = h.get("title", "")
-        if not title or any(title.startswith(p) for p in SKIP_TITLE_PREFIXES):
-            continue
-        if "(disambiguasi)" in title.lower() or "(disambiguation)" in title.lower():
-            continue
-        if h.get("wordcount", 0) < 450:
-            continue
-        out.append((int(h["pageid"]), title))
-    return out
+def polite_get(session: requests.Session, url: str, params: Dict) -> Optional[requests.Response]:
+    for attempt in range(4):
+        try:
+            r = session.get(url, params=params, timeout=25)
+            if r.status_code == 200:
+                time.sleep(0.20)
+                return r
+            if r.status_code == 429:
+                wait = int(r.headers.get("Retry-After", "4")) + attempt * 2
+                time.sleep(wait)
+                continue
+            return None
+        except Exception:
+            time.sleep(1.0)
+    return None
 
 
-def fetch_batch_articles(lang: str, pageids: List[int]) -> List[Dict]:
-    """Fetch up to 25 full articles in ONE single polite API call."""
-    url = f"https://{lang}.wikipedia.org/w/api.php"
-    r = polite_get(
-        url,
-        {
-            "action": "query",
-            "format": "json",
-            "formatversion": "2",
-            "pageids": "|".join(str(p) for p in pageids),
-            "prop": "revisions|info",
-            "rvslots": "main",
-            "rvprop": "content",
-            "inprop": "url",
-        },
-    )
-    if not r:
-        return []
+def collect_for_language(lang: str, existing_articles: List[Dict]) -> List[Dict]:
+    """Dedicated host worker for one Wikipedia language (id or en) across all 8 topics."""
+    session = requests.Session()
+    session.headers.update({"User-Agent": USER_AGENT})
+    api_url = f"https://{lang}.wikipedia.org/w/api.php"
 
-    pages = r.json().get("query", {}).get("pages", [])
-    results = []
-    for p in pages:
-        if p.get("missing"):
-            continue
-        title = (p.get("title") or "").strip()
-        fullurl = (p.get("fullurl") or "").strip()
-        revs = p.get("revisions") or []
-        if not title or not fullurl or not revs:
-            continue
-        raw_content = revs[0].get("slots", {}).get("main", {}).get("content", "")
-        body = clean_wikitext_to_prose(raw_content)
-        wc = len(body.split())
-        # Strict long-form threshold: >= 260 words and >= 3 paragraphs
-        if wc < 260 or len(body.split("\n\n")) < 3:
-            continue
-
-        source_label = (
-            f"Wikipedia Bahasa Indonesia — {title} (CC BY-SA 4.0). {fullurl}"
-            if lang == "id"
-            else f"Wikipedia — {title} (CC BY-SA 4.0). {fullurl}"
-        )
-        results.append(
-            {
-                "pageid": int(p["pageid"]),
-                "title": title,
-                "excerpt": make_excerpt(body),
-                "body": body,
-                "wordCount": wc,
-                "estimatedReadMin": max(2, round(wc / 185)),
-                "referenceUrls": [source_label],
-            }
-        )
-    return results
-
-
-def main():
-    t0 = time.time()
-    print("=== Y News Real Bilingual Long-Form Corpus Collector (Batched API) ===", flush=True)
-
-    # 1. Load 30 curated flagship essays first
-    flagships = []
+    kept: List[Dict] = []
     seen_titles: Set[str] = set()
     seen_slugs: Set[str] = set()
-    seen_pageids: Dict[str, Set[int]] = {"id": set(), "en": set()}
-    bucket_counts: Dict[Tuple[str, str], int] = {k: 0 for k in TARGETS}
+    seen_pageids: Set[int] = set()
+    bucket_counts: Dict[str, int] = {cat_id: 0 for cat_id, _ in TOPIC_CAT_IDS}
 
-    if os.path.exists(FLAGSHIP_PATH):
-        raw_flagships = json.load(open(FLAGSHIP_PATH, encoding="utf-8"))
-        for art in raw_flagships:
-            key = (art["language"], art["category_id"])
-            wc = len(art["body"].split())
-            flagships.append(
-                {
-                    "id": art["id"],
-                    "slug": art["slug"],
-                    "title": art["title"],
-                    "excerpt": art["excerpt"],
-                    "body": art["body"],
-                    "categoryId": art["category_id"],
-                    "language": art["language"],
-                    "wordCount": wc,
-                    "estimatedReadMin": max(3, round(wc / 185)),
-                    "sourceType": "EDITORIAL_ORIGINAL",
-                    "referenceUrls": art.get("refs", []),
-                    "isFlagship": True,
-                }
-            )
+    # Reuse already-verified articles for this language first
+    for art in existing_articles:
+        if art.get("language") != lang:
+            continue
+        cat_id = art["categoryId"]
+        if cat_id in bucket_counts and bucket_counts[cat_id] < TARGET_PER_BUCKET:
+            kept.append(art)
             seen_titles.add(art["title"].lower().strip())
             seen_slugs.add(art["slug"].lower().strip())
-            if key in bucket_counts:
-                bucket_counts[key] += 1
-        print(f"Loaded {len(flagships)} flagship curated essays.", flush=True)
+            if art["id"].startswith(f"wiki-{lang}-"):
+                try:
+                    seen_pageids.add(int(art["id"].split("-")[-1]))
+                except ValueError:
+                    pass
+            bucket_counts[cat_id] += 1
 
-    # 2. Discover unique non-stub candidates politely
-    candidates_by_bucket: Dict[Tuple[str, str], List[Tuple[int, str]]] = {}
-    for (lang, cat_id), queries in SEARCH_QUERIES.items():
-        bucket_cands: List[Tuple[int, str]] = []
+    print(f"[{lang.upper()}] Reused {len(kept)} existing verified articles.", flush=True)
+
+    # Fetch missing articles per topic using 50-article batches!
+    for cat_id, cat_short in TOPIC_CAT_IDS:
+        needed = TARGET_PER_BUCKET - bucket_counts[cat_id]
+        if needed <= 0:
+            continue
+
+        queries = SEARCH_QUERIES[(lang, cat_id)]
+        cands: List[Tuple[int, str]] = []
+        pool_target = int(needed * 1.9) + 120
+
         for q in queries:
-            if len(bucket_cands) >= 650:
+            if len(cands) >= pool_target:
                 break
-            hits = search_candidate_pageids(lang, q, limit=50)
-            for pid, title in hits:
-                norm_title = title.lower().strip()
-                if pid in seen_pageids[lang] or norm_title in seen_titles:
+            r = polite_get(
+                session,
+                api_url,
+                {
+                    "action": "query",
+                    "format": "json",
+                    "list": "search",
+                    "srsearch": q,
+                    "srnamespace": 0,
+                    "srlimit": 50,
+                },
+            )
+            if not r:
+                continue
+            for h in r.json().get("query", {}).get("search", []):
+                title = h.get("title", "")
+                if not title or any(title.startswith(p) for p in SKIP_TITLE_PREFIXES):
                     continue
-                seen_pageids[lang].add(pid)
-                seen_titles.add(norm_title)
-                bucket_cands.append((pid, title))
-        candidates_by_bucket[(lang, cat_id)] = bucket_cands
-        print(f"Discovered {len(bucket_cands)} unique candidates for {lang.upper()} / {cat_id}", flush=True)
+                if "(disambiguasi)" in title.lower() or "(disambiguation)" in title.lower():
+                    continue
+                if h.get("wordcount", 0) < 350:
+                    continue
+                pid = int(h["pageid"])
+                nt = title.lower().strip()
+                if pid in seen_pageids or nt in seen_titles:
+                    continue
+                seen_pageids.add(pid)
+                seen_titles.add(nt)
+                cands.append((pid, title))
 
-    # 3. Fetch full articles in polite 25-article batches (zero 429!)
-    collected: List[Dict] = list(flagships)
-    for (lang, cat_id), target in TARGETS.items():
-        needed = target - bucket_counts[(lang, cat_id)]
-        cands = candidates_by_bucket[(lang, cat_id)]
-        cat_short = "ai" if cat_id == "cat-ai-001" else "sports" if cat_id == "cat-sports-002" else "history"
-        print(f"\nBatch-fetching {needed} long-form real articles for {lang.upper()} / {cat_short} (pool={len(cands)})...", flush=True)
-
+        print(f"[{lang.upper()}/{cat_short}] Fetching {needed} articles (pool={len(cands)})...", flush=True)
         got = 0
-        for i in range(0, len(cands), 25):
+
+        for i in range(0, len(cands), 50):
             if got >= needed:
                 break
-            pids = [pid for pid, _ in cands[i : i + 25]]
-            batch_res = fetch_batch_articles(lang, pids)
-            for res in batch_res:
-                if got >= needed:
-                    break
-                base_slug = f"{lang}-{cat_short}-{slugify(res['title'])}"
-                slug = base_slug if base_slug not in seen_slugs else f"{base_slug}-{res['pageid']}"
+            pids = [pid for pid, _ in cands[i : i + 50]]
+            r = polite_get(
+                session,
+                api_url,
+                {
+                    "action": "query",
+                    "format": "json",
+                    "formatversion": "2",
+                    "pageids": "|".join(str(p) for p in pids),
+                    "prop": "revisions|info",
+                    "rvslots": "main",
+                    "rvprop": "content",
+                    "inprop": "url",
+                },
+            )
+            if not r:
+                continue
+            for p in r.json().get("query", {}).get("pages", []):
+                if got >= needed or p.get("missing"):
+                    continue
+                title = (p.get("title") or "").strip()
+                fullurl = (p.get("fullurl") or "").strip()
+                revs = p.get("revisions") or []
+                if not title or not fullurl or not revs:
+                    continue
+                raw_content = revs[0].get("slots", {}).get("main", {}).get("content", "")
+                body = clean_wikitext_to_prose(raw_content)
+                wc = len(body.split())
+                if wc < 220 or len(body.split("\n\n")) < 2:
+                    continue
+
+                pid = int(p["pageid"])
+                base_slug = f"{lang}-{cat_short}-{slugify(title)}"
+                slug = base_slug if base_slug not in seen_slugs else f"{base_slug}-{pid}"
                 if slug in seen_slugs:
                     continue
                 seen_slugs.add(slug)
 
-                collected.append(
+                source_label = (
+                    f"Wikipedia Bahasa Indonesia — {title} (CC BY-SA 4.0). {fullurl}"
+                    if lang == "id"
+                    else f"Wikipedia — {title} (CC BY-SA 4.0). {fullurl}"
+                )
+                kept.append(
                     {
-                        "id": f"wiki-{lang}-{res['pageid']}",
+                        "id": f"wiki-{lang}-{pid}",
                         "slug": slug,
-                        "title": res["title"],
-                        "excerpt": res["excerpt"],
-                        "body": res["body"],
+                        "title": title,
+                        "excerpt": make_excerpt(body),
+                        "body": body,
                         "categoryId": cat_id,
+                        "authorName": "Wikipedia Indonesia (CC BY-SA 4.0)" if lang == "id" else "Wikipedia (CC BY-SA 4.0)",
                         "language": lang,
-                        "wordCount": res["wordCount"],
-                        "estimatedReadMin": res["estimatedReadMin"],
+                        "wordCount": wc,
+                        "estimatedReadMin": max(2, round(wc / 185)),
                         "sourceType": "EXTERNAL_BENCHMARK",
-                        "referenceUrls": res["referenceUrls"],
-                        "isFlagship": False,
+                        "referenceUrls": [source_label],
                     }
                 )
                 got += 1
-            if got % 100 < 25 or got >= needed:
-                print(f"  [{lang.upper()} / {cat_short}] {got}/{needed} fetched...", flush=True)
 
-        bucket_counts[(lang, cat_id)] += got
-        print(f"Completed {lang.upper()} / {cat_short}: total={bucket_counts[(lang, cat_id)]}/{target}", flush=True)
+        bucket_counts[cat_id] += got
+        print(f"[{lang.upper()}/{cat_short}] Done: {bucket_counts[cat_id]}/{TARGET_PER_BUCKET}", flush=True)
 
-    # 4. Enforce exact 50:50 balance between ID and EN
-    id_articles = [a for a in collected if a["language"] == "id"]
-    en_articles = [a for a in collected if a["language"] == "en"]
+    return kept
+
+
+def main():
+    t0 = time.time()
+    print("=== Y News V3: 8-Topic 8,000-Article Real Bilingual Collector ===", flush=True)
+
+    existing: List[Dict] = []
+    if os.path.exists(BASE_CORPUS_GZ):
+        with gzip.open(BASE_CORPUS_GZ, "rt", encoding="utf-8") as gz:
+            existing = json.load(gz)
+        print(f"Loaded {len(existing)} already-verified base articles.", flush=True)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        fut_id = ex.submit(collect_for_language, "id", existing)
+        fut_en = ex.submit(collect_for_language, "en", existing)
+        id_articles = fut_id.result()
+        en_articles = fut_en.result()
+
+    # Exact 50:50 balance & round-robin interleaving across all 8 topics
     balanced_each = min(len(id_articles), len(en_articles))
-    id_articles = id_articles[:balanced_each]
-    en_articles = en_articles[:balanced_each]
 
-    id_flag = [a for a in id_articles if a.get("isFlagship")]
-    en_flag = [a for a in en_articles if a.get("isFlagship")]
-    id_rest = [a for a in id_articles if not a.get("isFlagship")]
-    en_rest = [a for a in en_articles if not a.get("isFlagship")]
-
-    def round_robin_cats(items: List[Dict]) -> List[Dict]:
-        buckets = {
-            "cat-ai-001": [a for a in items if a["categoryId"] == "cat-ai-001"],
-            "cat-sports-002": [a for a in items if a["categoryId"] == "cat-sports-002"],
-            "cat-history-003": [a for a in items if a["categoryId"] == "cat-history-003"],
-        }
-        out = []
+    def order_round_robin(items: List[Dict]) -> List[Dict]:
+        flagships = [a for a in items if a.get("sourceType") == "EDITORIAL_ORIGINAL"]
+        rest = [a for a in items if a.get("sourceType") != "EDITORIAL_ORIGINAL"]
+        buckets = {cid: [a for a in rest if a["categoryId"] == cid] for cid, _ in TOPIC_CAT_IDS}
+        out = list(flagships)
         max_b = max((len(v) for v in buckets.values()), default=0)
         for i in range(max_b):
-            for k in ("cat-ai-001", "cat-sports-002", "cat-history-003"):
-                if i < len(buckets[k]):
-                    out.append(buckets[k][i])
-        return out
+            for cid, _ in TOPIC_CAT_IDS:
+                if i < len(buckets[cid]):
+                    out.append(buckets[cid][i])
+        return out[:balanced_each]
 
-    id_ordered = id_flag + round_robin_cats(id_rest)
-    en_ordered = en_flag + round_robin_cats(en_rest)
+    id_ord = order_round_robin(id_articles)
+    en_ord = order_round_robin(en_articles)
 
     final_articles: List[Dict] = []
-    base_dt = datetime(2026, 11, 24, 15, 0, 0, tzinfo=timezone.utc)
+    # Leave room at the very top for live RSS news (which use today's timestamps)
+    base_dt = datetime(2026, 12, 18, 12, 0, 0, tzinfo=timezone.utc)
     idx_counter = 0
     for i in range(balanced_each):
-        for art in (id_ordered[i], en_ordered[i]):
-            art_copy = {k: v for k, v in art.items() if k != "isFlagship"}
-            art_copy["publishedAt"] = (base_dt - timedelta(minutes=idx_counter * 18)).isoformat()
+        for art in (id_ord[i], en_ord[i]):
+            art_copy = dict(art)
+            art_copy["publishedAt"] = (base_dt - timedelta(minutes=idx_counter * 12)).isoformat()
             final_articles.append(art_copy)
             idx_counter += 1
 
-    # 5. Save gzipped corpus
-    os.makedirs(os.path.dirname(OUTPUT_GZ_PATH), exist_ok=True)
-    with gzip.open(OUTPUT_GZ_PATH, "wt", encoding="utf-8", compresslevel=9) as gz:
+    os.makedirs(os.path.dirname(OUTPUT_8K_GZ), exist_ok=True)
+    with gzip.open(OUTPUT_8K_GZ, "wt", encoding="utf-8", compresslevel=9) as gz:
         json.dump(final_articles, gz, ensure_ascii=False, separators=(",", ":"))
 
-    size_mb = os.path.getsize(OUTPUT_GZ_PATH) / (1024 * 1024)
-    avg_words = sum(a["wordCount"] for a in final_articles) / max(1, len(final_articles))
-    min_words = min(a["wordCount"] for a in final_articles)
-    max_words = max(a["wordCount"] for a in final_articles)
-    unique_titles = len({a["title"].lower() for a in final_articles})
-    with_sources = sum(1 for a in final_articles if a.get("referenceUrls"))
+    size_mb = os.path.getsize(OUTPUT_8K_GZ) / (1024 * 1024)
+    avg_w = sum(a["wordCount"] for a in final_articles) / max(1, len(final_articles))
+    uniq_t = len({a["title"].lower() for a in final_articles})
 
     print("\n========================================================", flush=True)
     print(f"DONE in {time.time() - t0:.1f}s!", flush=True)
-    print(f"Saved: {OUTPUT_GZ_PATH} ({size_mb:.2f} MB gzipped)", flush=True)
-    print(f"Total Articles  : {len(final_articles)} ({balanced_each} ID + {balanced_each} EN)", flush=True)
-    print(f"Unique Titles   : {unique_titles}/{len(final_articles)} (0 duplicates)", flush=True)
-    print(f"With Real Source: {with_sources}/{len(final_articles)} (100% verified URLs)", flush=True)
-    print(f"Word Count      : avg={avg_words:.0f}, min={min_words}, max={max_words}", flush=True)
+    print(f"Saved: {OUTPUT_8K_GZ} ({size_mb:.2f} MB gzipped)", flush=True)
+    print(f"Total Articles: {len(final_articles)} ({balanced_each} ID + {balanced_each} EN)", flush=True)
+    print(f"Unique Titles : {uniq_t}/{len(final_articles)}", flush=True)
+    print(f"Avg Word Count: {avg_w:.0f} words/article", flush=True)
     print("========================================================", flush=True)
 
 

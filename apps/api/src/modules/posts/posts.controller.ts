@@ -1,10 +1,14 @@
 import { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import { ENV } from '../../config/env';
+import { AuthenticatedRequest } from '../../middleware/auth';
 import { PostsService } from './posts.service';
+import { validatePostPayload } from './posts.validator';
 
 export class PostsController {
   static async getFeed(req: Request, res: Response, next: NextFunction) {
     try {
-      const { category, limit, page, cursor, sort, language } = req.query;
+      const { category, limit, page, cursor, sort, language, source, q } = req.query;
       const parsedPage = page ? parseInt(page as string, 10) : 1;
       const parsedLimit = limit ? parseInt(limit as string, 10) : 24;
 
@@ -15,6 +19,8 @@ export class PostsController {
         cursor: cursor as string,
         sort: sort as 'latest' | 'trending',
         language: language as string,
+        source: source as string,
+        q: q as string,
       });
 
       res.status(200).json({
@@ -38,7 +44,17 @@ export class PostsController {
   static async getPostBySlug(req: Request, res: Response, next: NextFunction) {
     try {
       const { slug } = req.params;
-      const result = await PostsService.getPostBySlug(slug);
+      let requesterId: string | undefined;
+      const authHeader = req.headers.authorization;
+      if (authHeader?.startsWith('Bearer ')) {
+        try {
+          const decoded = jwt.verify(authHeader.split(' ')[1], ENV.JWT_SECRET) as { userId: string };
+          requesterId = decoded.userId;
+        } catch {
+          // ignore optional token
+        }
+      }
+      const result = await PostsService.getPostBySlug(slug, requesterId);
       res.status(200).json({
         success: true,
         data: result,
@@ -78,6 +94,44 @@ export class PostsController {
           items: result,
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async getMyPosts(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await PostsService.getMyPosts(req.userId!);
+      res.status(200).json({ success: true, data: result });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async createPost(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const validated = validatePostPayload((req.body || {}) as Record<string, unknown>);
+      const created = await PostsService.createCommunityPost(req.userId!, validated);
+      res.status(201).json({ success: true, data: created });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async updatePost(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const validated = validatePostPayload((req.body || {}) as Record<string, unknown>);
+      const updated = await PostsService.updateCommunityPost(req.params.id, req.userId!, validated);
+      res.status(200).json({ success: true, data: updated });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async deletePost(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+    try {
+      const result = await PostsService.deleteCommunityPost(req.params.id, req.userId!);
+      res.status(200).json({ success: true, data: result });
     } catch (err) {
       next(err);
     }

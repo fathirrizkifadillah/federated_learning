@@ -7,6 +7,7 @@ export interface AuthUser {
   id: string;
   email: string;
   username: string;
+  role?: 'USER' | 'ADMIN';
   displayName?: string;
   bio?: string | null;
   avatarUrl?: string;
@@ -64,6 +65,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                   id: payload.user.id,
                   email: payload.user.email,
                   username: payload.user.username,
+                  role: payload.user.role || 'USER',
                   displayName: payload.profile?.display_name || payload.user.username,
                   bio: payload.profile?.bio || null,
                   createdAt: payload.user.created_at,
@@ -121,6 +123,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         id: userObj.id,
         email: userObj.email,
         username: userObj.username,
+        role: userObj.role || 'USER',
         displayName: profileObj?.display_name || userObj.username,
         bio: profileObj?.bio || null,
         createdAt: userObj.created_at,
@@ -170,6 +173,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         id: userObj.id,
         email: userObj.email,
         username: userObj.username,
+        role: userObj.role || 'USER',
         displayName: profileObj?.display_name || userObj.username,
       };
 

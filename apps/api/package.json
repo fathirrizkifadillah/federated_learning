@@ -10,6 +10,8 @@
     "db:migrate": "prisma migrate dev",
     "db:generate": "prisma generate",
     "db:seed": "tsx prisma/seed.ts",
+    "db:load-corpus": "tsx prisma/load-corpus.ts",
+    "news:sync": "tsx prisma/sync-live-news.ts",
     "db:studio": "prisma studio",
     "test": "tsx tests/privacy-guard.test.ts"
   },

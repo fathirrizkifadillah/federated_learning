@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Heart, Bookmark, ExternalLink, X, Lock, ArrowLeft, BookOpen } from 'lucide-react';
+import { Heart, Bookmark, ExternalLink, X, Lock, ArrowLeft, BookOpen, PenSquare, Trash2 } from 'lucide-react';
 import { Article } from '@fedsocial/shared-types';
-import { fetchPostBySlug } from '@/lib/api-client';
+import { deleteCommunityPost, fetchPostBySlug } from '@/lib/api-client';
 import { useReadingTracker } from '@/hooks/use-reading-tracker';
 import { useLanguage } from '@/lib/language-context';
 import { useAuth } from '@/lib/auth-context';
@@ -39,7 +39,7 @@ export default function ArticleDetailPage() {
     let isCancelled = false;
     async function loadPost() {
       setLoading(true);
-      const post = await fetchPostBySlug(slug);
+      const post = await fetchPostBySlug(slug, token);
       if (!isCancelled) {
         setArticle(post);
         setLoading(false);
@@ -49,7 +49,7 @@ export default function ArticleDetailPage() {
     return () => {
       isCancelled = true;
     };
-  }, [slug]);
+  }, [slug, token]);
 
   // Restore bookmarked & liked state for the logged-in user
   useEffect(() => {
@@ -256,9 +256,57 @@ export default function ArticleDetailPage() {
               <span className="font-semibold text-charcoal-900">{authorName}</span>
               <span>•</span>
               <time dateTime={pubDate}>{dateFormatted}</time>
+              {article.source_type === 'LIVE_NEWS_RSS' && (
+                <>
+                  <span>•</span>
+                  <span className="text-accent font-medium">
+                    {lang === 'id' ? 'Berita Terkini' : 'Live News'}
+                  </span>
+                </>
+              )}
+              {article.source_type === 'COMMUNITY_AUTHORED' && (
+                <>
+                  <span>•</span>
+                  <span className="text-emerald-700 font-medium">
+                    {lang === 'id' ? 'Kontribusi Komunitas' : 'Community Dispatch'}
+                  </span>
+                </>
+              )}
             </div>
 
-            <div className="flex items-center space-x-2">
+            <div className="flex items-center flex-wrap gap-2">
+              {user && token && (user.id === article.author_id || user.role === 'ADMIN') && (
+                <>
+                  <Link
+                    href={`/write?edit=${encodeURIComponent(article.slug)}`}
+                    className="px-3 py-1.5 rounded-md text-xs font-medium bg-[#FAF8F5] border border-[#DED9D2] text-charcoal-800 hover:bg-[#EAE5DD] transition-colors inline-flex items-center gap-1.5 min-h-[34px]"
+                  >
+                    <PenSquare className="w-3.5 h-3.5" />
+                    <span>{lang === 'id' ? 'Edit' : 'Edit'}</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = confirm(
+                        lang === 'id'
+                          ? 'Hapus artikel ini secara permanen?'
+                          : 'Permanently delete this article?'
+                      );
+                      if (!ok) return;
+                      const postId = article.id || article.article_id;
+                      const del = await deleteCommunityPost(token, postId);
+                      if (del.success) {
+                        router.push('/');
+                      }
+                    }}
+                    className="px-3 py-1.5 rounded-md text-xs font-medium bg-red-50 border border-red-200 text-red-700 hover:bg-red-100 transition-colors inline-flex items-center gap-1.5 min-h-[34px]"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{lang === 'id' ? 'Hapus' : 'Delete'}</span>
+                  </button>
+                </>
+              )}
+
               <button
                 onClick={handleLike}
                 className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 min-h-[34px] ${

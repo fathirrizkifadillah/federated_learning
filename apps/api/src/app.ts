@@ -7,6 +7,7 @@ import categoriesRoutes from './modules/categories/categories.routes';
 import modelsRoutes from './modules/models/models.routes';
 import clientsRoutes from './modules/clients/clients.routes';
 import federatedRoutes from './modules/federated/federated.routes';
+import newsRoutes from './modules/news/news.routes';
 import { errorHandler } from './middleware/error';
 
 export const app = express();
@@ -70,6 +71,7 @@ app.use('/api/v1/categories', categoriesRoutes);
 app.use('/api/v1/models', modelsRoutes);
 app.use('/api/v1/clients', clientsRoutes);
 app.use('/api/v1/fl', federatedRoutes);
+app.use('/api/v1/news', newsRoutes);
 
 // Error Handling
 app.use(errorHandler);

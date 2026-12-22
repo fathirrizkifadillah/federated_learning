@@ -16,15 +16,17 @@ export class AuthService {
       throw { statusCode: 400, code: 'USER_EXISTS', message: `${field} is already registered.` };
     }
 
+    const isConfiguredAdmin = ENV.ADMIN_EMAILS.includes(email.toLowerCase().trim());
     const passwordHash = await bcrypt.hash(passwordPlain, 10);
     const user = await prisma.user.create({
       data: {
-        email,
-        username,
+        email: email.toLowerCase().trim(),
+        username: username.trim(),
         passwordHash,
+        role: isConfiguredAdmin ? 'ADMIN' : 'USER',
         profile: {
           create: {
-            displayName: username,
+            displayName: username.trim(),
             onboardingCompleted: false,
           },
         },
@@ -34,15 +36,18 @@ export class AuthService {
       },
     });
 
-    const token = jwt.sign({ userId: user.id, email: user.email }, ENV.JWT_SECRET, {
-      expiresIn: '7d',
-    });
+    const token = jwt.sign(
+      { userId: user.id, email: user.email, role: user.role },
+      ENV.JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     return {
       user: {
         id: user.id,
         email: user.email,
         username: user.username,
+        role: user.role,
         created_at: user.createdAt.toISOString(),
       },
       profile: {
@@ -57,8 +62,9 @@ export class AuthService {
   }
 
   static async login(email: string, passwordPlain: string) {
+    const normalizedEmail = email.toLowerCase().trim();
     const user = await prisma.user.findUnique({
-      where: { email },
+      where: { email: normalizedEmail },
       include: { profile: true },
     });
 
@@ -71,15 +77,24 @@ export class AuthService {
       throw { statusCode: 401, code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' };
     }
 
-    const token = jwt.sign({ userId: user.id, email: user.email }, ENV.JWT_SECRET, {
-      expiresIn: '7d',
-    });
+    let role = user.role;
+    if (role !== 'ADMIN' && ENV.ADMIN_EMAILS.includes(user.email.toLowerCase())) {
+      await prisma.user.update({ where: { id: user.id }, data: { role: 'ADMIN' } });
+      role = 'ADMIN';
+    }
+
+    const token = jwt.sign(
+      { userId: user.id, email: user.email, role },
+      ENV.JWT_SECRET,
+      { expiresIn: '7d' }
+    );
 
     return {
       user: {
         id: user.id,
         email: user.email,
         username: user.username,
+        role,
         created_at: user.createdAt.toISOString(),
       },
       profile: {
@@ -108,6 +123,7 @@ export class AuthService {
         id: user.id,
         email: user.email,
         username: user.username,
+        role: user.role,
         created_at: user.createdAt.toISOString(),
       },
       profile: {
