@@ -1,5 +1,5 @@
 /**
- * Y News V3 — Privacy Guard, 8-Topic Bilingual FL Aggregator, Zero-Knowledge E2EE & Community Publishing Security Tests
+ * Y News V3 — Privacy Guard, 9-Topic Bilingual FL Aggregator, Zero-Knowledge E2EE & Community Publishing Security Tests
  */
 
 import http from 'http';
@@ -90,7 +90,7 @@ async function runTests() {
       }),
     });
     const validDeltaJson = await validDeltaRes.json();
-    const expectedBytes = (NUM_CATEGORIES * LATENT_DIM + NUM_CATEGORIES + 2 * LATENT_DIM + 2) * 4; // 680B
+    const expectedBytes = (NUM_CATEGORIES * LATENT_DIM + NUM_CATEGORIES + 2 * LATENT_DIM + 2) * 4; // 748B
     if (
       validDeltaRes.status !== 200 ||
       validDeltaJson.data.roundNumber !== startRound + 1 ||
@@ -100,7 +100,7 @@ async function runTests() {
       throw new Error(`Valid FL submission failed: ${validDeltaRes.status} ${JSON.stringify(validDeltaJson)}`);
     }
     console.log(
-      `✓ Valid 8-Topic Bilingual FL Aggregation: Round #${startRound} -> #${validDeltaJson.data.roundNumber} (${expectedBytes}B delta, 0B raw leakage)`
+      `✓ Valid ${NUM_CATEGORIES}-Topic Bilingual FL Aggregation: Round #${startRound} -> #${validDeltaJson.data.roundNumber} (${expectedBytes}B delta, 0B raw leakage)`
     );
 
     // 6. E2EE Account Sync Security Tests
@@ -235,7 +235,7 @@ async function runTests() {
     console.log(`✓ Live Real-News RSS Sources Registry: 200 OK (${newsSourcesJson.data.sources.length} curated feeds)`);
 
     console.log('\n==============================================================');
-    console.log('All API, Privacy Guard, 8-Topic FL, E2EE & Publishing Tests PASSED! (8/8)');
+    console.log('All API, Privacy Guard, 9-Topic FL, E2EE & Publishing Tests PASSED! (8/8)');
     console.log('==============================================================');
   } finally {
     server.close();

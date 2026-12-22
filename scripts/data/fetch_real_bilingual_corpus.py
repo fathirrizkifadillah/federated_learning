@@ -25,7 +25,8 @@ import requests
 USER_AGENT = "YNewsAcademicReader/3.0 (https://ynews.vedora.my.id; factual-bilingual-fl-research)"
 
 BASE_CORPUS_GZ = os.path.join("apps", "api", "prisma", "real-articles-corpus.json.gz")
-OUTPUT_8K_GZ = os.path.join("scripts", "data", "real-articles-8000.json.gz")
+PREV_8K_GZ = os.path.join("scripts", "data", "real-articles-8000.json.gz")
+OUTPUT_9K_GZ = os.path.join("scripts", "data", "real-articles-9000.json.gz")
 
 TOPIC_CAT_IDS = [
     ("cat-ai-001", "ai"),
@@ -36,9 +37,10 @@ TOPIC_CAT_IDS = [
     ("cat-health-006", "health"),
     ("cat-climate-007", "climate"),
     ("cat-culture-008", "culture"),
+    ("cat-politics-009", "politics"),
 ]
 
-TARGET_PER_BUCKET = 500  # 8 topics x 500 ID + 8 topics x 500 EN = 8,000 real articles!
+TARGET_PER_BUCKET = 500  # 9 topics x 500 ID + 9 topics x 500 EN = 9,000 real articles!
 
 SEARCH_QUERIES: Dict[Tuple[str, str], List[str]] = {
     # --- INDONESIAN (ID) ---
@@ -114,6 +116,16 @@ SEARCH_QUERIES: Dict[Tuple[str, str], List[str]] = {
         "sastra dunia", "desain grafis", "opera musik", "puisi prosa", "kerajinan tekstil",
         "festival budaya", "arsitektur gotik modern", "seni kontemporer", "mitologi nusantara",
     ],
+    ("id", "cat-politics-009"): [
+        "politik indonesia", "pemilihan umum indonesia", "demokrasi sistem pemerintahan", "dewan perwakilan rakyat",
+        "majelis permusyawaratan rakyat", "mahkamah konstitusi", "mahkamah agung", "undang-undang dasar 1945",
+        "hubungan internasional", "diplomasi luar negeri", "perserikatan bangsa-bangsa", "asean organisasi",
+        "ilmu politik", "kebijakan publik", "partai politik indonesia", "otonomi daerah",
+        "hukum tata negara", "geopolitik dunia", "pemerintahan presidensial", "pemerintahan parlementer",
+        "hak asasi manusia", "reformasi 1998 indonesia", "kabinet pemerintahan", "komisi pemilihan umum",
+        "kementerian luar negeri", "perjanjian internasional", "uni eropa", "kedaulatan negara",
+        "birokrasi administrasi publik", "desentralisasi pemerintahan", "konstitusi negara", "politik luar negeri bebas aktif",
+    ],
 
     # --- ENGLISH (EN) ---
     ("en", "cat-ai-001"): [
@@ -182,6 +194,15 @@ SEARCH_QUERIES: Dict[Tuple[str, str], List[str]] = {
         "linguistics world languages", "folklore mythology", "graphic design typography", "museum curation",
         "opera ballet", "indonesian traditional culture", "japanese art ukiyo-e", "islamic architecture art",
         "poetry literary criticism", "contemporary art", "culinary history gastronomy", "ceramic textile art",
+    ],
+    ("en", "cat-politics-009"): [
+        "political science theory", "constitutional law", "parliamentary system", "presidential system",
+        "electoral system voting", "international relations diplomacy", "united nations security council", "geopolitics strategy",
+        "public policy governance", "separation of powers", "european union institutions", "asean diplomacy",
+        "foreign policy treaties", "human rights international law", "federalism decentralization", "political party systems",
+        "democracy democratization", "supreme court judicial review", "nato collective security", "public administration",
+        "comparative politics", "sovereignty nation state", "legislative process", "diplomatic mission embassy",
+        "rule of law jurisprudence", "civic participation", "multilateralism global governance", "election campaign",
     ],
 }
 
@@ -501,10 +522,18 @@ def collect_for_language(lang: str, existing_articles: List[Dict]) -> List[Dict]
 
 def main():
     t0 = time.time()
-    print("=== Y News V3: 8-Topic 8,000-Article Real Bilingual Collector ===", flush=True)
+    print("=== Y News V3: 9-Topic 9,000-Article Real Bilingual Collector ===", flush=True)
 
     existing: List[Dict] = []
-    if os.path.exists(BASE_CORPUS_GZ):
+    if os.path.exists(OUTPUT_9K_GZ):
+        with gzip.open(OUTPUT_9K_GZ, "rt", encoding="utf-8") as gz:
+            existing = json.load(gz)
+        print(f"Loaded {len(existing)} already-verified articles from 9k archive.", flush=True)
+    elif os.path.exists(PREV_8K_GZ):
+        with gzip.open(PREV_8K_GZ, "rt", encoding="utf-8") as gz:
+            existing = json.load(gz)
+        print(f"Loaded {len(existing)} already-verified articles from 8k archive.", flush=True)
+    elif os.path.exists(BASE_CORPUS_GZ):
         with gzip.open(BASE_CORPUS_GZ, "rt", encoding="utf-8") as gz:
             existing = json.load(gz)
         print(f"Loaded {len(existing)} already-verified base articles.", flush=True)
@@ -544,17 +573,17 @@ def main():
             final_articles.append(art_copy)
             idx_counter += 1
 
-    os.makedirs(os.path.dirname(OUTPUT_8K_GZ), exist_ok=True)
-    with gzip.open(OUTPUT_8K_GZ, "wt", encoding="utf-8", compresslevel=9) as gz:
+    os.makedirs(os.path.dirname(OUTPUT_9K_GZ), exist_ok=True)
+    with gzip.open(OUTPUT_9K_GZ, "wt", encoding="utf-8", compresslevel=9) as gz:
         json.dump(final_articles, gz, ensure_ascii=False, separators=(",", ":"))
 
-    size_mb = os.path.getsize(OUTPUT_8K_GZ) / (1024 * 1024)
+    size_mb = os.path.getsize(OUTPUT_9K_GZ) / (1024 * 1024)
     avg_w = sum(a["wordCount"] for a in final_articles) / max(1, len(final_articles))
     uniq_t = len({a["title"].lower() for a in final_articles})
 
     print("\n========================================================", flush=True)
     print(f"DONE in {time.time() - t0:.1f}s!", flush=True)
-    print(f"Saved: {OUTPUT_8K_GZ} ({size_mb:.2f} MB gzipped)", flush=True)
+    print(f"Saved: {OUTPUT_9K_GZ} ({size_mb:.2f} MB gzipped)", flush=True)
     print(f"Total Articles: {len(final_articles)} ({balanced_each} ID + {balanced_each} EN)", flush=True)
     print(f"Unique Titles : {uniq_t}/{len(final_articles)}", flush=True)
     print(f"Avg Word Count: {avg_w:.0f} words/article", flush=True)

@@ -7,6 +7,7 @@ export const CATEGORY_SLUGS = [
   'health',
   'climate',
   'culture',
+  'politics',
 ] as const;
 
 export type CategorySlug = (typeof CATEGORY_SLUGS)[number];
@@ -20,6 +21,7 @@ export const CATEGORY_INDEX: Record<CategorySlug, number> = {
   health: 5,
   climate: 6,
   culture: 7,
+  politics: 8,
 };
 
 export interface CategoryMeta {
@@ -32,12 +34,13 @@ export interface CategoryMeta {
 
 export const CATEGORY_LIST: readonly CategoryMeta[] = [
   { slug: 'ai', idLabel: 'Teknologi & AI', enLabel: 'AI & Tech', shortId: 'Teknologi & AI', shortEn: 'AI & Tech' },
-  { slug: 'sports', idLabel: 'Olahraga', enLabel: 'Sports', shortId: 'Olahraga', shortEn: 'Sports' },
-  { slug: 'history', idLabel: 'Sejarah', enLabel: 'History', shortId: 'Sejarah', shortEn: 'History' },
-  { slug: 'science', idLabel: 'Sains & Antariksa', enLabel: 'Science & Space', shortId: 'Sains', shortEn: 'Science' },
+  { slug: 'politics', idLabel: 'Politik & Pemerintahan', enLabel: 'Politics & Policy', shortId: 'Politik', shortEn: 'Politics' },
   { slug: 'economy', idLabel: 'Ekonomi & Bisnis', enLabel: 'Economy & Business', shortId: 'Ekonomi', shortEn: 'Economy' },
+  { slug: 'sports', idLabel: 'Olahraga', enLabel: 'Sports', shortId: 'Olahraga', shortEn: 'Sports' },
+  { slug: 'science', idLabel: 'Sains & Antariksa', enLabel: 'Science & Space', shortId: 'Sains', shortEn: 'Science' },
   { slug: 'health', idLabel: 'Kesehatan', enLabel: 'Health & Medicine', shortId: 'Kesehatan', shortEn: 'Health' },
   { slug: 'climate', idLabel: 'Lingkungan & Iklim', enLabel: 'Climate & Nature', shortId: 'Iklim', shortEn: 'Climate' },
+  { slug: 'history', idLabel: 'Sejarah', enLabel: 'History', shortId: 'Sejarah', shortEn: 'History' },
   { slug: 'culture', idLabel: 'Seni & Budaya', enLabel: 'Arts & Culture', shortId: 'Budaya', shortEn: 'Culture' },
 ] as const;
 
@@ -52,6 +55,7 @@ export function createUniformTopicWeights(): Record<CategorySlug, number> {
     health: uniform,
     climate: uniform,
     culture: uniform,
+    politics: uniform,
   };
 }
 
@@ -103,6 +107,9 @@ export function normalizeCategorySlug(category?: string, categorySlug?: string):
   }
   if (raw.includes('cultur') || raw.includes('budaya') || raw.includes('seni') || raw.includes('art')) {
     return 'culture';
+  }
+  if (raw.includes('politic') || raw.includes('politik') || raw.includes('pemerintah') || raw.includes('policy') || raw.includes('diploma') || raw.includes('hukum')) {
+    return 'politics';
   }
 
   return 'ai';

@@ -119,11 +119,11 @@ export default function EdgeDataPage() {
 
         {profile ? (
           <div className="space-y-5">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs font-mono">
               {(() => {
                 const weights = hydrateTopicWeights(profile.topicWeights);
                 return CATEGORY_LIST.map((cat) => {
-                  const weight = weights[cat.slug] ?? 0.125;
+                  const weight = weights[cat.slug] ?? 0.1111;
                   return (
                     <div key={cat.slug} className="border border-[#E8E5DF] bg-[#FAF8F5] p-3.5 rounded">
                       <div className="font-sans font-bold text-charcoal-700 text-[11px] truncate mb-1">

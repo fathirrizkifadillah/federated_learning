@@ -19,8 +19,8 @@ export interface SharedGlobalWeights {
   categories: TopicSlug[];
   languages: ['id', 'en'];
   latentDim: number;
-  categoryWeights: number[][]; // 8 x 16 shared category projection vectors
-  categoryBias: number[];      // 8 global category biases
+  categoryWeights: number[][]; // 9 x 16 shared category projection vectors
+  categoryBias: number[];      // 9 global category biases
   languageWeights: number[][]; // 2 x 16 shared bilingual projection vectors [id, en]
   languageBias: number[];      // 2 global language biases [id, en]
 }
@@ -60,7 +60,14 @@ function buildInitialLanguageWeights(): number[][] {
 function buildCategoryRow(c: number): number[] {
   const row: number[] = [];
   for (let d = 0; d < LATENT_DIM; d++) {
-    const inBand = Math.floor(d / 2) === c ? 0.34 : 0.04;
+    const inBand =
+      c < 8
+        ? Math.floor(d / 2) === c
+          ? 0.34
+          : 0.04
+        : d % 3 === c % 3
+        ? 0.24
+        : 0.04;
     const harmonic = Math.sin((c + 1) * (d + 1) * 0.7) * 0.07;
     row.push(Number((inBand + harmonic).toFixed(5)));
   }
@@ -68,7 +75,7 @@ function buildCategoryRow(c: number): number[] {
 }
 
 function buildInitialWeights(): SharedGlobalWeights {
-  // Deterministic orthogonal-like semantic initialization across 8 topics & 2 languages x 16 latent dims
+  // Deterministic orthogonal-like semantic initialization across 9 topics & 2 languages x 16 latent dims
   const categoryWeights: number[][] = [];
   for (let c = 0; c < NUM_CATEGORIES; c++) {
     categoryWeights.push(buildCategoryRow(c));

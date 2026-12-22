@@ -15,7 +15,8 @@ export type TopicSlug =
   | 'economy'
   | 'health'
   | 'climate'
-  | 'culture';
+  | 'culture'
+  | 'politics';
 
 export type ArticleCategory = TopicSlug | string;
 

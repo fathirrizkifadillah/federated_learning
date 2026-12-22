@@ -7,15 +7,17 @@ import { TOPICS } from '../src/config/topics';
 const prisma = new PrismaClient();
 
 async function main() {
-  const inputArg = process.argv[2] || path.resolve(__dirname, '../../../scripts/data/real-articles-8000.json.gz');
+  const default9k = path.resolve(__dirname, '../../../scripts/data/real-articles-9000.json.gz');
+  const fallback8k = path.resolve(__dirname, '../../../scripts/data/real-articles-8000.json.gz');
+  const inputArg = process.argv[2] || (fs.existsSync(default9k) ? default9k : fallback8k);
   const fullPath = path.resolve(inputArg);
   if (!fs.existsSync(fullPath)) {
     throw new Error(`Corpus archive not found at ${fullPath}`);
   }
 
-  console.log(`--- Loading Real 8-Topic Bilingual Corpus from ${path.basename(fullPath)} ---`);
+  console.log(`--- Loading Real ${TOPICS.length}-Topic Bilingual Corpus from ${path.basename(fullPath)} ---`);
 
-  // Ensure all 8 topics exist
+  // Ensure all canonical topics exist
   for (const cat of TOPICS) {
     await prisma.category.upsert({
       where: { slug: cat.slug },

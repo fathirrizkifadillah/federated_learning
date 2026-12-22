@@ -11,11 +11,27 @@ export interface VerifiedNewsFeed {
 }
 
 /**
- * Curated list of genuine, reliable, public RSS/Atom feeds across all 8 topics in ID & EN.
+ * Curated list of genuine, reliable, public RSS/Atom feeds across all 9 topics in ID & EN.
  * Only factual summaries + verified canonical source links are stored (respecting copyright & attribution).
  */
 export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
   // --- Indonesian (ID) ---
+  {
+    id: 'antara-politik',
+    outlet: 'ANTARA News Politik',
+    url: 'https://www.antaranews.com/rss/politik.xml',
+    language: 'id',
+    defaultTopic: 'politics',
+    maxItems: 14,
+  },
+  {
+    id: 'antara-hukum',
+    outlet: 'ANTARA News Hukum',
+    url: 'https://www.antaranews.com/rss/hukum.xml',
+    language: 'id',
+    defaultTopic: 'politics',
+    maxItems: 10,
+  },
   {
     id: 'antara-tekno',
     outlet: 'ANTARA News Tekno',
@@ -63,7 +79,7 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     outlet: 'ANTARA News Dunia',
     url: 'https://www.antaranews.com/rss/dunia.xml',
     language: 'id',
-    defaultTopic: 'history',
+    defaultTopic: 'politics',
     useKeywordClassifier: true,
     maxItems: 10,
   },
@@ -72,12 +88,29 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     outlet: 'BBC News Indonesia',
     url: 'https://feeds.bbci.co.uk/indonesia/rss.xml',
     language: 'id',
-    defaultTopic: 'science',
+    defaultTopic: 'politics',
     useKeywordClassifier: true,
     maxItems: 14,
   },
 
   // --- English (EN) ---
+  {
+    id: 'bbc-politics',
+    outlet: 'BBC Politics',
+    url: 'https://feeds.bbci.co.uk/news/politics/rss.xml',
+    language: 'en',
+    defaultTopic: 'politics',
+    maxItems: 14,
+  },
+  {
+    id: 'bbc-world',
+    outlet: 'BBC World News',
+    url: 'https://feeds.bbci.co.uk/news/world/rss.xml',
+    language: 'en',
+    defaultTopic: 'politics',
+    useKeywordClassifier: true,
+    maxItems: 10,
+  },
   {
     id: 'arxiv-ai',
     outlet: 'arXiv CS.AI Preprints',

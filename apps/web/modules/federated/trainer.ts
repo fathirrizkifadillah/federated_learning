@@ -1,10 +1,10 @@
 /**
- * Pure TypeScript Decoupled 8-Topic Bilingual BPR + FedProx (mu=0.01) Local Edge Trainer
+ * Pure TypeScript Decoupled 9-Topic Bilingual BPR + FedProx (mu=0.01) Local Edge Trainer
  * Runs inside a browser Web Worker off the main UI thread.
  *
  * Privacy Guarantee:
  * - userEmbedding (16-d) is updated strictly locally and NEVER included in delta output.
- * - Only L2-clipped, DP-noised shared projection deltas (8x16 categories + 2x16 languages + biases = 680B) leave the device.
+ * - Only L2-clipped, DP-noised shared projection deltas (9x16 categories + 2x16 languages + biases = 748B) leave the device.
  */
 
 export interface SharedGlobalWeights {

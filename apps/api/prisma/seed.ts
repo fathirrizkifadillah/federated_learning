@@ -23,14 +23,21 @@ interface RealCorpusArticle {
   publishedAt: string;
 }
 
-function buildInitial8TopicBilingualWeights() {
+function buildInitialTopicBilingualWeights() {
   const latentDim = 16;
-  const numCats = TOPIC_SLUGS.length; // 8
+  const numCats = TOPIC_SLUGS.length; // 9
   const categoryWeights: number[][] = [];
   for (let c = 0; c < numCats; c++) {
     const row: number[] = [];
     for (let d = 0; d < latentDim; d++) {
-      const inBand = Math.floor(d / 2) === c ? 0.34 : 0.04;
+      const inBand =
+        c < 8
+          ? Math.floor(d / 2) === c
+            ? 0.34
+            : 0.04
+          : d % 3 === c % 3
+          ? 0.24
+          : 0.04;
       const harmonic = Math.sin((c + 1) * (d + 1) * 0.7) * 0.07;
       row.push(Number((inBand + harmonic).toFixed(5)));
     }
@@ -69,19 +76,20 @@ async function ensureGlobalModelAndReviewerAccount() {
       data: {
         id: 'global-active',
         roundNumber: 1,
-        strategy: 'MaskedFedProx-8Topic-Bilingual',
+        strategy: 'MaskedFedProx-9Topic-Bilingual',
         proximalMu: 0.01,
-        weightsJson: JSON.stringify(buildInitial8TopicBilingualWeights()),
+        weightsJson: JSON.stringify(buildInitialTopicBilingualWeights()),
         totalUpdates: 0,
         lastGlobalLoss: 0.4611,
       },
     });
-    console.log('Initialized 8-Topic Bilingual FederatedGlobalModel.');
+    console.log('Initialized 9-Topic Bilingual FederatedGlobalModel.');
   } else {
-    // Seamlessly upgrade 3-topic weights -> 8-topic weights while keeping existing learned rows 0..2
+    // Seamlessly upgrade older topic weights -> 9-topic weights while keeping existing learned rows
     const parsed = JSON.parse(existingModel.weightsJson || '{}');
     if (!Array.isArray(parsed.categoryWeights) || parsed.categoryWeights.length < TOPIC_SLUGS.length) {
-      const fresh = buildInitial8TopicBilingualWeights();
+      const prevCount = Array.isArray(parsed.categoryWeights) ? parsed.categoryWeights.length : 0;
+      const fresh = buildInitialTopicBilingualWeights();
       const mergedWeights = fresh.categoryWeights.map((row, idx) =>
         Array.isArray(parsed.categoryWeights?.[idx]) && parsed.categoryWeights[idx].length === 16
           ? parsed.categoryWeights[idx]
@@ -93,7 +101,7 @@ async function ensureGlobalModelAndReviewerAccount() {
       await prisma.federatedGlobalModel.update({
         where: { id: 'global-active' },
         data: {
-          strategy: 'MaskedFedProx-8Topic-Bilingual',
+          strategy: 'MaskedFedProx-9Topic-Bilingual',
           weightsJson: JSON.stringify({
             ...fresh,
             categoryWeights: mergedWeights,
@@ -103,7 +111,7 @@ async function ensureGlobalModelAndReviewerAccount() {
           }),
         },
       });
-      console.log('Upgraded existing FederatedGlobalModel from 3 -> 8 topics (preserving prior learned rows).');
+      console.log(`Upgraded existing FederatedGlobalModel from ${prevCount} -> ${TOPIC_SLUGS.length} topics (preserving prior learned rows).`);
     }
   }
 
@@ -133,9 +141,9 @@ async function ensureGlobalModelAndReviewerAccount() {
 }
 
 async function main() {
-  console.log('--- Seeding Y News 8-Topic Bilingual Platform ---');
+  console.log('--- Seeding Y News 9-Topic Bilingual Platform ---');
 
-  // 1. Upsert all 8 canonical editorial categories
+  // 1. Upsert all 9 canonical editorial categories
   for (const cat of TOPICS) {
     await prisma.category.upsert({
       where: { slug: cat.slug },

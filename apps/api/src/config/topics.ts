@@ -7,6 +7,7 @@ export const TOPIC_SLUGS = [
   'health',
   'climate',
   'culture',
+  'politics',
 ] as const;
 
 export type TopicSlug = (typeof TOPIC_SLUGS)[number];
@@ -85,6 +86,14 @@ export const TOPICS: readonly TopicDefinition[] = [
     description: 'Literature, architecture, cinema, music, design & cultural heritage',
     index: 7,
   },
+  {
+    id: 'cat-politics-009',
+    slug: 'politics',
+    name: 'Politics & Policy',
+    nameId: 'Politik & Pemerintahan',
+    description: 'Elections, parliament, diplomacy, public policy, law & global geopolitics',
+    index: 8,
+  },
 ] as const;
 
 export const TOPIC_BY_SLUG: Record<TopicSlug, TopicDefinition> = Object.fromEntries(
@@ -95,13 +104,16 @@ export function isValidTopicSlug(value: string): value is TopicSlug {
   return (TOPIC_SLUGS as readonly string[]).includes(value);
 }
 
-export function classifyTextToTopic(text: string, fallback: TopicSlug = 'science'): TopicSlug {
+export function classifyTextToTopic(text: string, fallback: TopicSlug = 'politics'): TopicSlug {
   const s = text.toLowerCase();
-  if (/(artificial intelligence|\bai\b|machine learning|llm|neural|software|chip|semiconductor|cyber|komputer|kecerdasan buatan|teknologi|digital|algoritma|robot)/.test(s)) {
+  if (/(artificial intelligence|\bai\b|machine learning|\bllm\b|neural|software|semiconductor|cybersecurity|komputer|kecerdasan buatan|teknologi digital|algoritma|robot)/.test(s)) {
     return 'ai';
   }
-  if (/(football|soccer|basketball|nba|fifa|olympic|badminton|tennis|formula 1|motogp|sepak bola|olahraga|bulu tangkis|timnas|liga|atlet|pertandingan|juara)/.test(s)) {
+  if (/(football|soccer|basketball|\bnba\b|\bfifa\b|olympic|badminton|tennis|formula 1|motogp|sepak bola|olahraga|bulu tangkis|timnas|liga|atlet|pertandingan|juara)/.test(s)) {
     return 'sports';
+  }
+  if (/(politics|political|election|parliament|senate|congress|president|prime minister|minister|diplomacy|geopolitics|foreign policy|government|constitution|legislation|sanctions|nato|united nations|politik|pemerintah|presiden|menteri|\bdpr\b|\bmpr\b|\bkpu\b|pemilu|pilkada|parlemen|kebijakan publik|konstitusi|diplomasi|partai|undang-undang|mahkamah|hukum|pengadilan)/.test(s)) {
+    return 'politics';
   }
   if (/(climate|carbon|renewable|solar|deforestation|wildlife|biodiversity|ocean|iklim|lingkungan|energi terbarukan|hutan|emisi|bencana alam|konservasi)/.test(s)) {
     return 'climate';
@@ -109,16 +121,16 @@ export function classifyTextToTopic(text: string, fallback: TopicSlug = 'science
   if (/(health|medical|vaccine|cancer|hospital|clinical|disease|virus|nutrition|kesehatan|medis|dokter|penyakit|rumah sakit|vaksin|gizi|obat)/.test(s)) {
     return 'health';
   }
-  if (/(economy|inflation|bank|market|gdp|trade|startup|investment|finance|ekonomi|bisnis|saham|rupiah|inflasi|investasi|perdagangan|industri|keuangan)/.test(s)) {
+  if (/(economy|inflation|central bank|stock market|\bgdp\b|trade|startup|investment|finance|ekonomi|bisnis|saham|rupiah|inflasi|investasi|perdagangan|industri|keuangan)/.test(s)) {
     return 'economy';
   }
   if (/(nasa|space|planet|galaxy|quantum|physics|astronomy|telescope|biology|sains|antariksa|luar angkasa|fisika|kimia|astronomi|penelitian|ilmuwan)/.test(s)) {
     return 'science';
   }
-  if (/(history|ancient|empire|war|archaeolog|century|museum|colonial|sejarah|kerajaan|arkeologi|prasasti|perang|kemerdekaan|abad|peradaban)/.test(s)) {
+  if (/(history|ancient|empire|archaeolog|century|museum|colonial|sejarah|kerajaan|arkeologi|prasasti|kemerdekaan|abad|peradaban)/.test(s)) {
     return 'history';
   }
-  if (/(culture|music|film|cinema|literature|architecture|art|festival|heritage|budaya|seni|sastra|musik|film|arsitektur|tradisi|warisan)/.test(s)) {
+  if (/(culture|music|film|cinema|literature|architecture|\bart\b|festival|heritage|budaya|seni|sastra|musik|arsitektur|tradisi|warisan)/.test(s)) {
     return 'culture';
   }
   return fallback;
