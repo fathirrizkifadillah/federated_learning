@@ -6,13 +6,16 @@ export interface VerifiedNewsFeed {
   url: string;
   language: 'id' | 'en';
   defaultTopic: TopicSlug;
-  useKeywordClassifier?: boolean;
+  classificationMode: 'dedicated' | 'strict_classify';
   maxItems?: number;
 }
 
 /**
- * Curated list of genuine, reliable, public RSS/Atom feeds across all 9 topics in ID & EN.
- * Only factual summaries + verified canonical source links are stored (respecting copyright & attribution).
+ * Curated list of genuine, high-signal, public RSS/Atom feeds across all 9 topics in ID & EN.
+ * - `dedicated`: vertical editorial desk whose articles natively belong to `defaultTopic`
+ *   (still filtered for noise and severe cross-topic outliers).
+ * - `strict_classify`: general/multi-topic desk where each item MUST pass strict word-boundary
+ *   topic scoring (score >= 4) or be skipped so off-topic crime/gossip never pollutes a topic.
  */
 export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
   // --- Indonesian (ID) ---
@@ -22,15 +25,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://www.antaranews.com/rss/politik.xml',
     language: 'id',
     defaultTopic: 'politics',
+    classificationMode: 'dedicated',
     maxItems: 14,
-  },
-  {
-    id: 'antara-hukum',
-    outlet: 'ANTARA News Hukum',
-    url: 'https://www.antaranews.com/rss/hukum.xml',
-    language: 'id',
-    defaultTopic: 'politics',
-    maxItems: 10,
   },
   {
     id: 'antara-tekno',
@@ -38,6 +34,7 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://www.antaranews.com/rss/tekno.xml',
     language: 'id',
     defaultTopic: 'ai',
+    classificationMode: 'dedicated',
     maxItems: 12,
   },
   {
@@ -46,7 +43,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://www.antaranews.com/rss/olahraga.xml',
     language: 'id',
     defaultTopic: 'sports',
-    maxItems: 12,
+    classificationMode: 'dedicated',
+    maxItems: 14,
   },
   {
     id: 'antara-ekonomi',
@@ -54,16 +52,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://www.antaranews.com/rss/ekonomi.xml',
     language: 'id',
     defaultTopic: 'economy',
-    maxItems: 12,
-  },
-  {
-    id: 'antara-lifestyle',
-    outlet: 'ANTARA News Kesehatan & Gaya Hidup',
-    url: 'https://www.antaranews.com/rss/lifestyle.xml',
-    language: 'id',
-    defaultTopic: 'health',
-    useKeywordClassifier: true,
-    maxItems: 10,
+    classificationMode: 'strict_classify',
+    maxItems: 14,
   },
   {
     id: 'antara-humaniora',
@@ -71,8 +61,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://www.antaranews.com/rss/humaniora.xml',
     language: 'id',
     defaultTopic: 'culture',
-    useKeywordClassifier: true,
-    maxItems: 12,
+    classificationMode: 'strict_classify',
+    maxItems: 14,
   },
   {
     id: 'antara-dunia',
@@ -80,8 +70,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://www.antaranews.com/rss/dunia.xml',
     language: 'id',
     defaultTopic: 'politics',
-    useKeywordClassifier: true,
-    maxItems: 10,
+    classificationMode: 'strict_classify',
+    maxItems: 14,
   },
   {
     id: 'bbc-indonesia',
@@ -89,8 +79,17 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://feeds.bbci.co.uk/indonesia/rss.xml',
     language: 'id',
     defaultTopic: 'politics',
-    useKeywordClassifier: true,
-    maxItems: 14,
+    classificationMode: 'strict_classify',
+    maxItems: 16,
+  },
+  {
+    id: 'mongabay-id',
+    outlet: 'Mongabay Indonesia',
+    url: 'https://www.mongabay.co.id/feed/',
+    language: 'id',
+    defaultTopic: 'climate',
+    classificationMode: 'dedicated',
+    maxItems: 12,
   },
 
   // --- English (EN) ---
@@ -100,6 +99,7 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://feeds.bbci.co.uk/news/politics/rss.xml',
     language: 'en',
     defaultTopic: 'politics',
+    classificationMode: 'dedicated',
     maxItems: 14,
   },
   {
@@ -108,8 +108,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://feeds.bbci.co.uk/news/world/rss.xml',
     language: 'en',
     defaultTopic: 'politics',
-    useKeywordClassifier: true,
-    maxItems: 10,
+    classificationMode: 'strict_classify',
+    maxItems: 14,
   },
   {
     id: 'arxiv-ai',
@@ -117,6 +117,7 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://export.arxiv.org/rss/cs.AI',
     language: 'en',
     defaultTopic: 'ai',
+    classificationMode: 'dedicated',
     maxItems: 12,
   },
   {
@@ -125,7 +126,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://feeds.bbci.co.uk/news/technology/rss.xml',
     language: 'en',
     defaultTopic: 'ai',
-    maxItems: 10,
+    classificationMode: 'strict_classify',
+    maxItems: 12,
   },
   {
     id: 'bbc-sport',
@@ -133,7 +135,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://feeds.bbci.co.uk/sport/rss.xml',
     language: 'en',
     defaultTopic: 'sports',
-    maxItems: 12,
+    classificationMode: 'dedicated',
+    maxItems: 14,
   },
   {
     id: 'nasa-breaking',
@@ -141,16 +144,17 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://www.nasa.gov/rss/dyn/breaking_news.rss',
     language: 'en',
     defaultTopic: 'science',
-    maxItems: 10,
+    classificationMode: 'dedicated',
+    maxItems: 12,
   },
   {
     id: 'bbc-science',
     outlet: 'BBC Science & Environment',
     url: 'https://feeds.bbci.co.uk/news/science_and_environment/rss.xml',
     language: 'en',
-    defaultTopic: 'climate',
-    useKeywordClassifier: true,
-    maxItems: 12,
+    defaultTopic: 'science',
+    classificationMode: 'strict_classify',
+    maxItems: 14,
   },
   {
     id: 'bbc-business',
@@ -158,7 +162,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://feeds.bbci.co.uk/news/business/rss.xml',
     language: 'en',
     defaultTopic: 'economy',
-    maxItems: 12,
+    classificationMode: 'strict_classify',
+    maxItems: 14,
   },
   {
     id: 'bbc-health',
@@ -166,7 +171,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://feeds.bbci.co.uk/news/health/rss.xml',
     language: 'en',
     defaultTopic: 'health',
-    maxItems: 12,
+    classificationMode: 'strict_classify',
+    maxItems: 14,
   },
   {
     id: 'guardian-climate',
@@ -174,7 +180,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://www.theguardian.com/environment/rss',
     language: 'en',
     defaultTopic: 'climate',
-    maxItems: 10,
+    classificationMode: 'dedicated',
+    maxItems: 12,
   },
   {
     id: 'bbc-culture',
@@ -182,7 +189,8 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml',
     language: 'en',
     defaultTopic: 'culture',
-    maxItems: 10,
+    classificationMode: 'strict_classify',
+    maxItems: 12,
   },
   {
     id: 'smithsonian-history',
@@ -190,6 +198,7 @@ export const VERIFIED_NEWS_FEEDS: VerifiedNewsFeed[] = [
     url: 'https://www.smithsonianmag.com/rss/history/',
     language: 'en',
     defaultTopic: 'history',
-    maxItems: 10,
+    classificationMode: 'dedicated',
+    maxItems: 12,
   },
 ];

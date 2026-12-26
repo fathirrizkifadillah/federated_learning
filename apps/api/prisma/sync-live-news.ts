@@ -3,8 +3,8 @@ import { TOPICS } from '../src/config/topics';
 import { NewsService } from '../src/modules/news/news.service';
 
 async function main() {
-  console.log('--- Y News Live Real-News RSS/Atom Ingestion ---');
-  // Ensure all 8 categories exist before syncing news
+  const refreshExisting = process.argv.includes('--refresh');
+  console.log(`--- Y News Live Real-News RSS/Atom Ingestion (refresh=${refreshExisting}) ---`);
   for (const cat of TOPICS) {
     await prisma.category.upsert({
       where: { slug: cat.slug },
@@ -18,7 +18,7 @@ async function main() {
     });
   }
 
-  const res = await NewsService.syncLiveNews();
+  const res = await NewsService.syncLiveNews({ refreshExisting });
   console.log('Sync Result:', JSON.stringify(res, null, 2));
 }
 

@@ -104,34 +104,808 @@ export function isValidTopicSlug(value: string): value is TopicSlug {
   return (TOPIC_SLUGS as readonly string[]).includes(value);
 }
 
+interface TopicLexicon {
+  strong: RegExp[]; // 3 pts in summary, 6 pts in title
+  medium: RegExp[]; // 2 pts in summary, 4 pts in title
+}
+
+function wb(terms: string[]): RegExp[] {
+  return terms.map((term) => new RegExp(`(?<![a-z0-9])${term}(?![a-z0-9])`, 'i'));
+}
+
+const TOPIC_LEXICONS: Record<TopicSlug, TopicLexicon> = {
+  ai: {
+    strong: wb([
+      'artificial intelligence',
+      'machine learning',
+      'deep learning',
+      'neural network',
+      'large language model',
+      'generative ai',
+      'federated learning',
+      'kecerdasan buatan',
+      'pembelajaran mesin',
+      'semiconductor',
+      'semikonduktor',
+      'cybersecurity',
+      'keamanan siber',
+      'quantum computing',
+      'komputasi kuantum',
+      'openai',
+      'anthropic',
+      'nvidia',
+      'chatgpt',
+      'microchip',
+      'data center',
+      'pusat data',
+      'perangkat lunak',
+      'algoritma',
+      'komputasi awan',
+    ]),
+    medium: wb([
+      'ai',
+      'llm',
+      'gpu',
+      'cpu',
+      'chip',
+      'chips',
+      'software',
+      'robotics',
+      'robotika',
+      'robot',
+      'cyber',
+      'siber',
+      'teknologi',
+      'komputer',
+      'computing',
+      'smartphone',
+      'ponsel',
+      'internet',
+      'aplikasi',
+      'startup teknologi',
+      'blockchain',
+      'kriptografi',
+      'server',
+      'cloud',
+      'coding',
+      'programming',
+      'autonomous',
+      'peretas',
+      'hacker',
+    ]),
+  },
+  sports: {
+    strong: wb([
+      'premier league',
+      'champions league',
+      'world cup',
+      'piala dunia',
+      'sepak bola',
+      'bulu tangkis',
+      'bola basket',
+      'formula one',
+      'formula 1',
+      'grand slam',
+      'olympic games',
+      'olimpiade',
+      'asian games',
+      'sea games',
+      'liga inggris',
+      'liga champions',
+      'timnas indonesia',
+      'tour de france',
+      'super bowl',
+      'world championship',
+    ]),
+    medium: wb([
+      'football',
+      'soccer',
+      'basketball',
+      'nba',
+      'fifa',
+      'uefa',
+      'pssi',
+      'badminton',
+      'tennis',
+      'tenis',
+      'motogp',
+      'cricket',
+      'kriket',
+      'rugby',
+      'athletics',
+      'atletik',
+      'marathon',
+      'maraton',
+      'boxing',
+      'tinju',
+      'ufc',
+      'golfer',
+      'golf',
+      'darts',
+      'athlete',
+      'atlet',
+      'coach',
+      'pelatih',
+      'striker',
+      'goalkeeper',
+      'kiper',
+      'stadium',
+      'stadion',
+      'tournament',
+      'turnamen',
+      'olahraga',
+      'timnas',
+      'klasemen',
+      'medali',
+      'juara',
+    ]),
+  },
+  history: {
+    strong: wb([
+      'roman empire',
+      'kekaisaran romawi',
+      'ancient egypt',
+      'mesir kuno',
+      'ancient greece',
+      'yunani kuno',
+      'world war',
+      'perang dunia',
+      'cold war',
+      'perang dingin',
+      'industrial revolution',
+      'revolusi industri',
+      'archaeological',
+      'archaeology',
+      'arkeologi',
+      'majapahit',
+      'sriwijaya',
+      'ottoman empire',
+      'utsmaniyah',
+      'silk road',
+      'jalur rempah',
+      'kemerdekaan indonesia',
+      'hindia belanda',
+      'pompeii',
+      'prohibition',
+      'medieval',
+      'abad pertengahan',
+    ]),
+    medium: wb([
+      'history',
+      'historical',
+      'historian',
+      'sejarah',
+      'sejarawan',
+      'ancient',
+      'kuno',
+      'empire',
+      'kekaisaran',
+      'kerajaan',
+      'kesultanan',
+      'dynasty',
+      'dinasti',
+      'century',
+      'abad',
+      'colonial',
+      'kolonial',
+      'artifact',
+      'artefak',
+      'excavation',
+      'ekskavasi',
+      'prasasti',
+      'candi',
+      'civilization',
+      'peradaban',
+      'prehistoric',
+      'prasejarah',
+      'manuscript',
+      'manuskrip',
+      'fosil',
+      'fossil',
+      'pharaoh',
+      'firaun',
+      'budak',
+      'slavery',
+    ]),
+  },
+  science: {
+    strong: wb([
+      'space telescope',
+      'teleskop luar angkasa',
+      'black hole',
+      'lubang hitam',
+      'solar system',
+      'tata surya',
+      'quantum mechanics',
+      'mekanika kuantum',
+      'general relativity',
+      'relativitas umum',
+      'particle physics',
+      'fisika partikel',
+      'molecular biology',
+      'biologi molekuler',
+      'dwarf planet',
+      'moon base',
+      'artemis',
+      'starship',
+      'spacex',
+      'hubble',
+      'james webb',
+      'mars rover',
+      'curiosity',
+      'supermoon',
+      'exoplanet',
+      'scientific discoveries',
+      'ilmu pengetahuan',
+      'luar angkasa',
+    ]),
+    medium: wb([
+      'nasa',
+      'esa',
+      'astronomy',
+      'astronomi',
+      'astrophysics',
+      'astrofisika',
+      'spacecraft',
+      'wahana antariksa',
+      'rocket',
+      'roket',
+      'planet',
+      'galaxy',
+      'galaksi',
+      'nebula',
+      'orbit',
+      'satellite',
+      'satelit',
+      'asteroid',
+      'comet',
+      'komet',
+      'quantum',
+      'kuantum',
+      'physics',
+      'fisika',
+      'chemistry',
+      'kimia',
+      'biology',
+      'biologi',
+      'genetics',
+      'genetika',
+      'dna',
+      'genome',
+      'microbiology',
+      'mikrobiologi',
+      'scientist',
+      'ilmuwan',
+      'laboratory',
+      'laboratorium',
+      'sains',
+      'antariksa',
+      'cern',
+      'fusion',
+      'fusi nuklir',
+    ]),
+  },
+  economy: {
+    strong: wb([
+      'central bank',
+      'bank sentral',
+      'bank indonesia',
+      'federal reserve',
+      'stock market',
+      'pasar modal',
+      'bursa efek',
+      'gross domestic product',
+      'produk domestik bruto',
+      'monetary policy',
+      'kebijakan moneter',
+      'fiscal policy',
+      'kebijakan fiskal',
+      'interest rate',
+      'suku bunga',
+      'economic growth',
+      'pertumbuhan ekonomi',
+      'international trade',
+      'perdagangan internasional',
+      'supply chain',
+      'rantai pasok',
+      'nilai tukar',
+      'kurs rupiah',
+      'apbn',
+      'umkm',
+      'inflasi',
+      'resesi',
+    ]),
+    medium: wb([
+      'economy',
+      'economic',
+      'ekonomi',
+      'makroekonomi',
+      'inflation',
+      'recession',
+      'gdp',
+      'pdb',
+      'tariff',
+      'tarif',
+      'exports',
+      'imports',
+      'ekspor',
+      'impor',
+      'investment',
+      'investasi',
+      'investor',
+      'shareholders',
+      'saham',
+      'shares',
+      'stock',
+      'stocks',
+      'ceo',
+      'obligasi',
+      'perbankan',
+      'banking',
+      'finance',
+      'financial',
+      'keuangan',
+      'business',
+      'bisnis',
+      'industry',
+      'industri',
+      'manufacturing',
+      'manufaktur',
+      'rupiah',
+      'dollar',
+      'currency',
+      'mata uang',
+      'taxation',
+      'pajak',
+      'subsidi',
+      'bumn',
+      'revenue',
+      'pendapatan',
+      'profit',
+      'laba',
+      'market',
+      'pasar',
+      'perdagangan',
+      'trade',
+    ]),
+  },
+  health: {
+    strong: wb([
+      'public health',
+      'kesehatan masyarakat',
+      'clinical trial',
+      'uji klinis',
+      'mental health',
+      'kesehatan mental',
+      'world health organization',
+      'kementerian kesehatan',
+      'infectious disease',
+      'penyakit menular',
+      'heart disease',
+      'penyakit jantung',
+      'immune system',
+      'sistem kekebalan',
+      'alzheimer',
+      'dementia',
+      'demensia',
+      'cancer',
+      'kanker',
+      'diabetes',
+      'antibiotic',
+      'antibiotik',
+      'vaccination',
+      'vaksinasi',
+      'rumah sakit',
+    ]),
+    medium: wb([
+      'health',
+      'healthcare',
+      'kesehatan',
+      'medical',
+      'medis',
+      'medicine',
+      'kedokteran',
+      'doctor',
+      'dokter',
+      'hospital',
+      'clinic',
+      'klinik',
+      'patient',
+      'pasien',
+      'vaccine',
+      'vaksin',
+      'virus',
+      'bacteria',
+      'bakteri',
+      'flu',
+      'influenza',
+      'epidemic',
+      'pandemic',
+      'pandemi',
+      'wabah',
+      'disease',
+      'penyakit',
+      'surgery',
+      'operasi medis',
+      'bedah',
+      'therapy',
+      'terapi',
+      'nutrition',
+      'nutrisi',
+      'gizi',
+      'stunting',
+      'pharmacology',
+      'farmakologi',
+      'obat',
+      'drug trial',
+      'neurology',
+      'neurologi',
+      'vape',
+      'smoking',
+      'nhs',
+      'bpjs kesehatan',
+    ]),
+  },
+  climate: {
+    strong: wb([
+      'climate change',
+      'perubahan iklim',
+      'global warming',
+      'pemanasan global',
+      'climate crisis',
+      'krisis iklim',
+      'renewable energy',
+      'energi terbarukan',
+      'greenhouse gas',
+      'gas rumah kaca',
+      'carbon emissions',
+      'emisi karbon',
+      'biodiversity',
+      'keanekaragaman hayati',
+      'deforestation',
+      'deforestasi',
+      'coral reef',
+      'terumbu karang',
+      'tropical rainforest',
+      'hutan hujan',
+      'air pollution',
+      'pencemaran udara',
+      'sewage discharges',
+      'nitrogen dioxide',
+      'solar power',
+      'wind power',
+      'transisi energi',
+      'lingkungan hidup',
+    ]),
+    medium: wb([
+      'climate',
+      'iklim',
+      'environment',
+      'environmental',
+      'lingkungan',
+      'ecology',
+      'ecological',
+      'ekologi',
+      'ecosystem',
+      'ekosistem',
+      'conservation',
+      'konservasi',
+      'wildlife',
+      'satwa liar',
+      'endangered',
+      'terancam punah',
+      'pollution',
+      'polusi',
+      'pencemaran',
+      'emissions',
+      'emisi',
+      'carbon',
+      'karbon',
+      'glacier',
+      'gletser',
+      'drought',
+      'kekeringan',
+      'wildfire',
+      'kebakaran hutan',
+      'karhutla',
+      'hydropower',
+      'geothermal',
+      'panas bumi',
+      'mangrove',
+      'reboisasi',
+      'sustainability',
+      'berkelanjutan',
+      'ocean',
+      'lautan',
+      'ozone',
+      'ozon',
+      'forest',
+      'hutan',
+      'habitat',
+    ]),
+  },
+  culture: {
+    strong: wb([
+      'world heritage',
+      'warisan budaya',
+      'unesco',
+      'fine art',
+      'seni rupa',
+      'performing arts',
+      'seni pertunjukan',
+      'classical music',
+      'musik klasik',
+      'film festival',
+      'festival film',
+      'wayang kulit',
+      'gamelan',
+      'batik',
+      'sastra indonesia',
+      'arsitektur tradisional',
+      'seni tari',
+      'seni teater',
+      'contemporary art',
+      'art exhibition',
+      'pameran seni',
+      'banksy',
+      'box office',
+    ]),
+    medium: wb([
+      'culture',
+      'cultural',
+      'budaya',
+      'kebudayaan',
+      'tradition',
+      'tradisi',
+      'heritage',
+      'warisan',
+      'music',
+      'musik',
+      'musician',
+      'musisi',
+      'singer',
+      'penyanyi',
+      'album',
+      'concert',
+      'konser',
+      'cinema',
+      'sinema',
+      'film',
+      'movie',
+      'director',
+      'sutradara',
+      'actor',
+      'aktor',
+      'theater',
+      'theatre',
+      'teater',
+      'literature',
+      'sastra',
+      'novel',
+      'poetry',
+      'puisi',
+      'painting',
+      'lukisan',
+      'sculpture',
+      'patung',
+      'artwork',
+      'museum',
+      'gallery',
+      'galeri',
+      'architecture',
+      'arsitektur',
+      'festival',
+      'opera',
+      'ballet',
+      'manga',
+      'anime',
+      'kuliner tradisional',
+      'bahasa daerah',
+    ]),
+  },
+  politics: {
+    strong: wb([
+      'foreign policy',
+      'politik luar negeri',
+      'public policy',
+      'kebijakan publik',
+      'prime minister',
+      'perdana menteri',
+      'general election',
+      'pemilihan umum',
+      'constitutional court',
+      'mahkamah konstitusi',
+      'united nations',
+      'perserikatan bangsa-bangsa',
+      'security council',
+      'white house',
+      'capitol hill',
+      'european union',
+      'uni eropa',
+      'presiden prabowo',
+      'dpr ri',
+      'mpr ri',
+      'kpu ri',
+      'partai politik',
+      'undang-undang',
+      'hubungan internasional',
+      'gencatan senjata',
+      'ceasefire',
+      'geopolitics',
+      'geopolitik',
+      'multi-year budget',
+      'election papers',
+    ]),
+    medium: wb([
+      'politics',
+      'political',
+      'politik',
+      'politikus',
+      'politician',
+      'election',
+      'pemilu',
+      'pilkada',
+      'pilpres',
+      'parliament',
+      'parlemen',
+      'dpr',
+      'mpr',
+      'dpd',
+      'kpu',
+      'bawaslu',
+      'senate',
+      'senat',
+      'congress',
+      'kongres',
+      'president',
+      'presiden',
+      'minister',
+      'menteri',
+      'cabinet',
+      'kabinet',
+      'government',
+      'pemerintah',
+      'pemerintahan',
+      'diplomacy',
+      'diplomasi',
+      'diplomat',
+      'treaty',
+      'perjanjian internasional',
+      'sanctions',
+      'sanksi',
+      'nato',
+      'asean',
+      'constitution',
+      'konstitusi',
+      'legislation',
+      'legislasi',
+      'bill',
+      'ruu',
+      'democracy',
+      'demokrasi',
+      'councillor',
+      'mp',
+      'stormont',
+      'westminster',
+      'kementerian',
+      'gubernur',
+      'bupati',
+      'wali kota',
+      'sovereignty',
+      'kedaulatan',
+      'referendum',
+      'coalition',
+      'koalisi',
+      'opposition',
+      'oposisi',
+    ]),
+  },
+};
+
+/**
+ * Rejects sensational crime blotters, gossip, dating advice, or consumer-deal clickbait
+ * that do not belong to any serious editorial desk.
+ */
+const NOISE_RSS_PATTERNS: RegExp[] = [
+  /(?<![a-z0-9])(pembunuhan|pencurian|perampokan|begal|narkoba|sabu|paedophile|pedophile|murder trial|murdered|stabbing|rape trial|sexual assault|abuser|abuse case)(?![a-z0-9])/i,
+  /(?<![a-z0-9])(workplace romance|workplace romances|unwanted christmas presents|supermarket veg sale|1p supermarket|make-up artists|stepson|berperilaku menyebalkan|suka berbohong|zodiak|ramalan bintang|selebgram|gosip)(?![a-z0-9])/i,
+  /(?<![a-z0-9])(how i spotted the signs of a scam|make money from unwanted|christmas song|festive challenges|holiday travel|winter storm threatens)(?![a-z0-9])/i,
+];
+
+export function isNoiseRssHeadline(title: string, description = ''): boolean {
+  const combined = `${title} ${description.slice(0, 260)}`;
+  return NOISE_RSS_PATTERNS.some((re) => re.test(combined));
+}
+
+export interface TopicScoreResult {
+  bestTopic: TopicSlug | null;
+  bestScore: number;
+  secondScore: number;
+  scores: Record<TopicSlug, number>;
+  isNoise: boolean;
+}
+
+export function scoreArticleTopics(title: string, summary = ''): TopicScoreResult {
+  const isNoise = isNoiseRssHeadline(title, summary);
+  const scores = {} as Record<TopicSlug, number>;
+
+  for (const slug of TOPIC_SLUGS) {
+    const lex = TOPIC_LEXICONS[slug];
+    let score = 0;
+    for (const re of lex.strong) {
+      if (re.test(title)) score += 6;
+      else if (re.test(summary)) score += 3;
+    }
+    for (const re of lex.medium) {
+      if (re.test(title)) score += 4;
+      else if (re.test(summary)) score += 2;
+    }
+    scores[slug] = score;
+  }
+
+  let bestTopic: TopicSlug | null = null;
+  let bestScore = 0;
+  let secondScore = 0;
+
+  for (const slug of TOPIC_SLUGS) {
+    const sc = scores[slug];
+    if (sc > bestScore) {
+      secondScore = bestScore;
+      bestScore = sc;
+      bestTopic = slug;
+    } else if (sc > secondScore) {
+      secondScore = sc;
+    }
+  }
+
+  if (bestScore === 0) {
+    bestTopic = null;
+  }
+
+  return { bestTopic, bestScore, secondScore, scores, isNoise };
+}
+
+/**
+ * Strict classifier for RSS ingestion:
+ * - Returns `null` when an article is noisy or has insufficient topic confidence (never forces a wrong fallback).
+ */
+export function classifyRssArticleStrict(
+  title: string,
+  summary: string,
+  defaultTopic: TopicSlug,
+  mode: 'dedicated' | 'strict_classify'
+): TopicSlug | null {
+  const scored = scoreArticleTopics(title, summary);
+  if (scored.isNoise) {
+    return null;
+  }
+
+  if (mode === 'dedicated') {
+    const assignedScore = scored.scores[defaultTopic];
+    // Keep strictly vertical desks (arXiv, NASA, Smithsonian, BBC Sport, etc.) in their desk;
+    // only reroute if assigned topic has 0 signal AND another topic overwhelmingly dominates (>= 10).
+    if (
+      scored.bestTopic &&
+      scored.bestTopic !== defaultTopic &&
+      assignedScore === 0 &&
+      scored.bestScore >= 10
+    ) {
+      return scored.bestTopic;
+    }
+    return defaultTopic;
+  }
+
+  // Mixed / general news feed: MUST achieve high confidence & clear margin
+  if (!scored.bestTopic || scored.bestScore < 4) {
+    return null;
+  }
+  if (scored.bestScore - scored.secondScore < 2 && scored.bestTopic !== defaultTopic) {
+    return null;
+  }
+  return scored.bestTopic;
+}
+
 export function classifyTextToTopic(text: string, fallback: TopicSlug = 'politics'): TopicSlug {
-  const s = text.toLowerCase();
-  if (/(artificial intelligence|\bai\b|machine learning|\bllm\b|neural|software|semiconductor|cybersecurity|komputer|kecerdasan buatan|teknologi digital|algoritma|robot)/.test(s)) {
-    return 'ai';
-  }
-  if (/(football|soccer|basketball|\bnba\b|\bfifa\b|olympic|badminton|tennis|formula 1|motogp|sepak bola|olahraga|bulu tangkis|timnas|liga|atlet|pertandingan|juara)/.test(s)) {
-    return 'sports';
-  }
-  if (/(politics|political|election|parliament|senate|congress|president|prime minister|minister|diplomacy|geopolitics|foreign policy|government|constitution|legislation|sanctions|nato|united nations|politik|pemerintah|presiden|menteri|\bdpr\b|\bmpr\b|\bkpu\b|pemilu|pilkada|parlemen|kebijakan publik|konstitusi|diplomasi|partai|undang-undang|mahkamah|hukum|pengadilan)/.test(s)) {
-    return 'politics';
-  }
-  if (/(climate|carbon|renewable|solar|deforestation|wildlife|biodiversity|ocean|iklim|lingkungan|energi terbarukan|hutan|emisi|bencana alam|konservasi)/.test(s)) {
-    return 'climate';
-  }
-  if (/(health|medical|vaccine|cancer|hospital|clinical|disease|virus|nutrition|kesehatan|medis|dokter|penyakit|rumah sakit|vaksin|gizi|obat)/.test(s)) {
-    return 'health';
-  }
-  if (/(economy|inflation|central bank|stock market|\bgdp\b|trade|startup|investment|finance|ekonomi|bisnis|saham|rupiah|inflasi|investasi|perdagangan|industri|keuangan)/.test(s)) {
-    return 'economy';
-  }
-  if (/(nasa|space|planet|galaxy|quantum|physics|astronomy|telescope|biology|sains|antariksa|luar angkasa|fisika|kimia|astronomi|penelitian|ilmuwan)/.test(s)) {
-    return 'science';
-  }
-  if (/(history|ancient|empire|archaeolog|century|museum|colonial|sejarah|kerajaan|arkeologi|prasasti|kemerdekaan|abad|peradaban)/.test(s)) {
-    return 'history';
-  }
-  if (/(culture|music|film|cinema|literature|architecture|\bart\b|festival|heritage|budaya|seni|sastra|musik|arsitektur|tradisi|warisan)/.test(s)) {
-    return 'culture';
-  }
-  return fallback;
+  const scored = scoreArticleTopics(text, '');
+  return scored.bestTopic ?? fallback;
 }

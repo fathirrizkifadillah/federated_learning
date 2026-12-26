@@ -39,6 +39,7 @@ ml/data/external/kuairec/
 data/raw/
 scripts/data/real-articles-8000.json.gz
 scripts/data/real-articles-9000.json.gz
+scripts/data/*.raw-backup.json.gz
 
 # Model Checkpoints (Heavy Binaries > 100MB)
 *.pt

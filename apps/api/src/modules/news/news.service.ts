@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { SourceType } from '@prisma/client';
 import { prisma } from '../../config/prisma';
-import { TOPIC_BY_SLUG, TopicSlug, classifyTextToTopic } from '../../config/topics';
+import { TOPIC_BY_SLUG, classifyRssArticleStrict } from '../../config/topics';
 import { VERIFIED_NEWS_FEEDS, VerifiedNewsFeed } from './news.feeds';
 
 interface ParsedFeedEntry {
@@ -24,8 +24,20 @@ function decodeHtmlEntities(input: string): string {
     .replace(/&#39;|&apos;/gi, "'");
 }
 
+function cleanLatexAccents(text: string): string {
+  return text
+    .replace(/\\\^a/g, 'â')
+    .replace(/\\\^e/g, 'ê')
+    .replace(/\\\^o/g, 'ô')
+    .replace(/\\'e/g, 'é')
+    .replace(/\\`e/g, 'è')
+    .replace(/\\"u/g, 'ü')
+    .replace(/\\"o/g, 'ö')
+    .replace(/\\~n/g, 'ñ');
+}
+
 function stripHtmlClean(raw: string): string {
-  const decoded = decodeHtmlEntities(raw || '');
+  const decoded = cleanLatexAccents(decodeHtmlEntities(raw || ''));
   return decoded
     .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
@@ -153,7 +165,7 @@ export class NewsService {
     };
   }
 
-  static async syncLiveNews() {
+  static async syncLiveNews(options: { refreshExisting?: boolean } = {}) {
     const startedAt = Date.now();
     const feedResults = await Promise.all(VERIFIED_NEWS_FEEDS.map((f) => fetchSingleFeed(f)));
 
@@ -177,6 +189,7 @@ export class NewsService {
     const byTopic: Record<string, number> = {};
     const byLanguage: Record<string, number> = { id: 0, en: 0 };
     let reachableFeeds = 0;
+    let skippedOffTopic = 0;
 
     for (let i = 0; i < VERIFIED_NEWS_FEEDS.length; i++) {
       const feed = VERIFIED_NEWS_FEEDS[i];
@@ -187,9 +200,16 @@ export class NewsService {
         if (seenUrls.has(entry.link)) continue;
         seenUrls.add(entry.link);
 
-        const topicSlug: TopicSlug = feed.useKeywordClassifier
-          ? classifyTextToTopic(`${entry.title} ${entry.description}`, feed.defaultTopic)
-          : feed.defaultTopic;
+        const topicSlug = classifyRssArticleStrict(
+          entry.title,
+          entry.description,
+          feed.defaultTopic,
+          feed.classificationMode
+        );
+        if (!topicSlug) {
+          skippedOffTopic += 1;
+          continue;
+        }
         const topicDef = TOPIC_BY_SLUG[topicSlug];
 
         const cleanSummary =
@@ -231,6 +251,14 @@ export class NewsService {
       }
     }
 
+    let purgedOldRss = 0;
+    if (options.refreshExisting && rowsToInsert.length > 0) {
+      const deleted = await prisma.post.deleteMany({
+        where: { sourceType: SourceType.LIVE_NEWS_RSS },
+      });
+      purgedOldRss = deleted.count;
+    }
+
     // Deduplicate against already stored externalUrls
     const existing = await prisma.post.findMany({
       where: {
@@ -252,6 +280,8 @@ export class NewsService {
 
     return {
       inserted,
+      purgedOldRss,
+      skippedOffTopic,
       skippedDuplicates: rowsToInsert.length - inserted,
       fetchedCandidates: rowsToInsert.length,
       reachableFeeds,
